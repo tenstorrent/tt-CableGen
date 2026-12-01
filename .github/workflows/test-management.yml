@@ -53,12 +53,12 @@ jobs:
       
       - name: Install dependencies in container (once)
         run: |
-          docker compose -f docker-compose.local.yml exec -T cablegen /bin/bash -c "cd /app && npm ci"
+          docker compose -f docker-compose.local.yml exec -T cablegen /bin/bash -c "cd /app && node --version && npm --version && npm ci"
       
       # Run different test types in the same container (container built once)
       - name: Run NPM Jest tests
         run: |
-          docker compose -f docker-compose.local.yml exec -T cablegen /bin/bash -c "cd /app && npm test"
+          docker compose -f docker-compose.local.yml exec -T cablegen /bin/bash -c "cd /app && npm run test:ci"
       
       - name: Check for changes in defined_topologies
         id: check-defined-topologies

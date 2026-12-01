@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "test": "jest --runInBand --detectOpenHandles --config jest.config.cjs",
-    "test:ci": "jest --runInBand --forceExit --config jest.config.cjs",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
-    "test:coverage:html": "jest --coverage --coverageReporters=html",
-    "test:coverage:all": "jest --coverage --coverageReporters=text --coverageReporters=html --coverageReporters=lcov",
+    "test:ci": "jest --ci --runInBand --config jest.config.cjs",
+    "test:watch": "jest --watch --config jest.config.cjs",
+    "test:coverage": "jest --coverage --config jest.config.cjs",
+    "test:coverage:html": "jest --coverage --coverageReporters=html --config jest.config.cjs",
+    "test:coverage:all": "jest --coverage --coverageReporters=text --coverageReporters=html --coverageReporters=lcov --config jest.config.cjs",
     "lint": "eslint static/js/**/*.js",
     "lint:fix": "eslint static/js/**/*.js --fix",
     "format": "prettier --write \"static/js/**/*.js\"",
@@ -17,7 +17,9 @@
     "find-orphans": "node find-orphaned-code.js",
     "deps:graph": "madge --image deps.svg static/js",
     "deps:orphans": "madge --orphans --extensions js static/js",
-    "deps:circular": "madge --circular --extensions js static/js"
+    "deps:circular": "madge --circular --extensions js static/js",
+    "test:unit": "jest --runInBand --config jest.config.cjs tests/unit",
+    "test:integration": "jest --runInBand --config jest.config.cjs tests/integration"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
@@ -33,25 +35,7 @@
     "madge": "^5.0.1",
     "prettier": "^2.8.8"
   },
-  "jest": {
-    "testEnvironment": "jsdom",
-    "transform": {
-      "^.+\\.js$": "babel-jest"
-    },
-    "transformIgnorePatterns": [
-      "node_modules/(?!(cytoscape)/)"
-    ],
-    "collectCoverageFrom": [
-      "static/js/**/*.js",
-      "!static/js/**/*.test.js"
-    ],
-    "coverageThreshold": {
-      "global": {
-        "statements": 80,
-        "branches": 75,
-        "functions": 80,
-        "lines": 80
-      }
-    }
+  "engines": {
+    "node": ">=22"
   }
 }
