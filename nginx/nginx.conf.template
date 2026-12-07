@@ -101,7 +101,9 @@ acme_issuer acme_server {
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_set_header X-Forwarded-Host $host;
-            proxy_set_header X-Auth-Request-Redirect $request_uri;
+            # Absolute URLs use the allowed-domain validator. Relative return URLs
+            # containing ?file=https://... are rejected because of the embedded //.
+            proxy_set_header X-Auth-Request-Redirect $scheme://$host$request_uri;
 
             # Disable buffering to handle large OAuth2 headers
             proxy_buffering off;
