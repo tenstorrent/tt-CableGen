@@ -14,6 +14,28 @@ export class UIDisplayModule {
         this.hierarchyModule = hierarchyModule;
         this.notificationManager = notificationManager;
         this.statusManager = statusManager;
+        this._initializationTimers = new Set();
+        this._initializationMode = null;
+    }
+
+    /** Cancel work queued by an import that has been superseded. */
+    cancelPendingInitialization() {
+        this._initializationTimers.forEach(timer => clearTimeout(timer));
+        this._initializationTimers.clear();
+        this._initializationMode = null;
+    }
+
+    /** Keep delayed import work tied to the canvas and mode that scheduled it. */
+    _scheduleInitializationTask(callback, delay) {
+        const cy = this.state.cy;
+        const mode = this.state.mode;
+        this._initializationMode = mode;
+        const timer = setTimeout(() => {
+            this._initializationTimers.delete(timer);
+            if (this.state.cy !== cy || this.state.mode !== mode || !cy || cy.destroyed()) return;
+            callback();
+        }, delay);
+        this._initializationTimers.add(timer);
     }
 
     /**
@@ -39,6 +61,9 @@ export class UIDisplayModule {
      * Update the mode indicator in the UI
      */
     updateModeIndicator() {
+        if (this._initializationMode !== null && this._initializationMode !== this.state.mode) {
+            this.cancelPendingInitialization();
+        }
         const indicator = document.getElementById('visualizationModeIndicator');
         const currentModeDiv = document.getElementById('currentMode');
         const descriptionDiv = document.getElementById('modeDescription');
@@ -1351,6 +1376,8 @@ export class UIDisplayModule {
             }
         }
 
+        this.cancelPendingInitialization();
+
         // Hide container until initialization is complete
         cyContainer.style.visibility = 'hidden';
         cyLoading.style.display = 'none';
@@ -1569,7 +1596,7 @@ export class UIDisplayModule {
 
                     // After calculateLayout creates the nodes, call resetLayout for final positioning and cleanup
                     // Use a timeout to ensure calculateLayout's async operations complete first
-                    setTimeout(() => {
+                    this._scheduleInitializationTask(() => {
                         window.resetLayout?.();
                     }, 200);
                 }
@@ -1593,20 +1620,20 @@ export class UIDisplayModule {
 
             // Apply drag restrictions after layout (for hierarchy mode)
             if (currentMode === 'hierarchy') {
-                setTimeout(() => {
+                this._scheduleInitializationTask(() => {
                     this.commonModule.applyDragRestrictions();
                 }, 100);
             }
 
             // Attach handlers after elements are ready, for both fresh and reused instances.
             // This ensures elements are rendered and handlers can properly attach to them
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 this.commonModule.addCytoscapeEventHandlers();
             }, 50);
 
             // Final fallback: ensure container is visible after reasonable timeout (only if still hidden)
             // This should rarely be needed since location mode shows in calculateLayout and hierarchy mode shows after fit
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 const cyContainer = document.getElementById('cy');
                 if (cyContainer) {
                     const computedStyle = window.getComputedStyle(cyContainer);
@@ -1632,7 +1659,7 @@ export class UIDisplayModule {
             }, 1500);
 
             // Additional safety check: ensure container is visible after a longer timeout
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 const cyContainer = document.getElementById('cy');
                 if (cyContainer) {
                     const computedStyle = window.getComputedStyle(cyContainer);
@@ -1660,7 +1687,7 @@ export class UIDisplayModule {
             this.commonModule.applyDragRestrictions();
 
             // Apply final curve styling and ensure edge colors are updated (last step)
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 // Location rebuilding owns its asynchronous edge styling and colors.
                 if (!rebuiltLocation) {
                     this.commonModule.forceApplyCurveStyles();
@@ -1696,12 +1723,13 @@ export class UIDisplayModule {
             window.populateTemplateFilterDropdown?.();
 
             // Re-attach handlers after dropdowns are populated to ensure they work
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 window.addConnectionTypeEventHandlers?.();
             }, 200);
 
             console.log('Cytoscape initialization complete');
         } catch (error) {
+            this.cancelPendingInitialization();
             console.error('Error initializing Cytoscape:', error);
         }
     }

@@ -84,4 +84,61 @@ describe('shared visualization initialization', () => {
         expect(location.calculateLayout).toHaveBeenCalledTimes(1);
         expect(common.recalculateHostIndices).toHaveBeenCalledTimes(1);
     });
+    const hierarchyInput = id => ({ elements: [{ data: { id, type: 'graph', label: id } }] });
+    test('a rapid reimport replaces pending initialization work', () => {
+        ui.initVisualization(hierarchyInput('old'));
+        ui.initVisualization(hierarchyInput('new'));
+        jest.runOnlyPendingTimers();
+        expect(state.cy.$id('old').length).toBe(0);
+        expect(state.cy.$id('new').length).toBe(1);
+        expect(common.forceApplyCurveStyles).toHaveBeenCalledTimes(1);
+        expect(common.addCytoscapeEventHandlers).toHaveBeenCalledTimes(1);
+    });
+    test('switching modes and back cancels old initialization and visibility fallbacks', () => {
+        ui.initVisualization(hierarchyInput('root'));
+        state.mode = 'location';
+        ui.updateModeIndicator();
+        state.mode = 'hierarchy';
+        ui.updateModeIndicator();
+        document.getElementById('cy').style.visibility = 'hidden';
+        const fit = jest.spyOn(state.cy, 'fit');
+        jest.runOnlyPendingTimers();
+        expect(common.forceApplyCurveStyles).not.toHaveBeenCalled();
+        expect(common.addCytoscapeEventHandlers).not.toHaveBeenCalled();
+        expect(fit).not.toHaveBeenCalled();
+        expect(document.getElementById('cy').style.visibility).toBe('hidden');
+    });
+    test('an old location reset cannot reset a newly imported hierarchy', () => {
+        window.resetLayout = jest.fn();
+        try {
+            ui.initVisualization({ elements: [{ data: { id: 's', type: 'shelf', label: 'Shelf' } }] });
+            ui.initVisualization(hierarchyInput('root'));
+            jest.runOnlyPendingTimers();
+            expect(window.resetLayout).not.toHaveBeenCalled();
+            expect(common.forceApplyCurveStyles).toHaveBeenCalledTimes(1);
+        } finally {
+            delete window.resetLayout;
+        }
+    });
+    test.each(['destroyed', 'replaced'])('pending work ignores a %s canvas', action => {
+        ui.initVisualization(hierarchyInput('root'));
+        state.cy.destroy();
+        if (action === 'replaced') state.cy = createHeadlessCy([]);
+        jest.runOnlyPendingTimers();
+        expect(common.forceApplyCurveStyles).not.toHaveBeenCalled();
+        expect(common.addCytoscapeEventHandlers).not.toHaveBeenCalled();
+    });
+    test('rejecting an invalid import leaves the valid initialization pending', () => {
+        ui.initVisualization(hierarchyInput('root'));
+        window.validateOneConnectionPerPort = () => ({ valid: false, errors: ['duplicate port'] });
+        try {
+            ui.initVisualization(hierarchyInput('invalid'));
+            jest.runOnlyPendingTimers();
+            expect(state.cy.$id('root').length).toBe(1);
+            expect(common.forceApplyCurveStyles).toHaveBeenCalledTimes(1);
+        } finally {
+            delete window.validateOneConnectionPerPort;
+        }
+    });
+
 });
