@@ -1798,8 +1798,7 @@ export class UIDisplayModule {
     }
 
     /**
-     * Reset layout: restore default positions (from init / full expansion) when available.
-     * Recalculation runs only when no saved default exists or structure changed (add/move/delete).
+     * Reset layout using current visible dimensions, including collapsed groups.
      */
     resetLayout() {
         if (!this.state.cy) {
@@ -1810,30 +1809,20 @@ export class UIDisplayModule {
         const mode = this.state.mode;
 
         if (mode === 'hierarchy') {
-            const map = this.state.layout.hierarchy;
-            const canRestore = map && map.size > 0 && this.state.cy.nodes().length === map.size &&
-                this.state.cy.nodes().toArray().every((node) => map.has(node.id()));
-
-            if (canRestore) {
-                this.showExportStatus('Restoring default layout...', 'info');
-                this.restoreDefaultLayout();
-                if (this.commonModule.recalculateAllEdgeRouting) {
-                    this.commonModule.recalculateAllEdgeRouting();
-                }
-                this.commonModule.forceApplyCurveStyles();
-                this.state.cy.fit(null, 50);
-                this.commonModule.applyDragRestrictions();
-                this.state.cy.resize();
-                this.state.cy.forceRender();
-                this.showExportStatus('Default layout restored', 'success');
-            } else {
-                this.showExportStatus('Recalculating hierarchical layout...', 'info');
-                this.hierarchyModule.calculateLayout();
-                this.state.cy.fit(null, 50);
-                this.commonModule.applyDragRestrictions();
-                this.saveDefaultLayout();
-                this.showExportStatus('Layout reset with consistent spacing', 'success');
+            this.showExportStatus('Recalculating hierarchical layout...', 'info');
+            // Saved positions may describe fully expanded groups. Re-measure the
+            // current collapse state instead of restoring those oversized rings.
+            if (this.commonModule.recalculateAllEdgeRouting) {
+                this.commonModule.recalculateAllEdgeRouting();
             }
+            this.hierarchyModule.calculateLayout();
+            this.commonModule.forceApplyCurveStyles();
+            this.state.cy.fit(null, 50);
+            this.commonModule.applyDragRestrictions();
+            this.state.cy.resize();
+            this.state.cy.forceRender();
+            this.saveDefaultLayout();
+            this.showExportStatus('Layout reset with consistent spacing', 'success');
 
             setTimeout(() => {
                 const statusDiv = document.getElementById('rangeStatus');

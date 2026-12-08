@@ -1,5 +1,6 @@
 import { createHeadlessCy } from '../cytoscape-test-helper.js';
 import { CommonModule } from '../../static/js/modules/common.js';
+import { UIDisplayModule } from '../../static/js/modules/ui-display.js';
 import { HierarchyModule } from '../../static/js/modules/hierarchy.js';
 
 // Real compound geometry: labels, unequal rectangles, nested groups, and hidden children.
@@ -66,6 +67,33 @@ describe('circular hierarchy layout', () => {
         cy.add(add('only'));
         hierarchy.calculateLayout();
         expect(cy.$id('only').position()).toEqual({ x: 200, y: 200 });
+    });
+    test('reset after collapse uses current sizes rather than saved expanded positions', () => {
+        jest.useFakeTimers();
+        cy.add([add('root'), ...[0, 1, 2, 3].flatMap(i => [
+            add(`pod${i}`, 'root'),
+            add(`node${i}`, `pod${i}`, 'shelf', 1000, 600)
+        ])]);
+        state.layout = { hierarchy: new Map() };
+        const ui = new UIDisplayModule(state, common, null, hierarchy, { show: jest.fn() });
+        jest.spyOn(common, 'recalculateAllEdgeRouting').mockImplementation(() => {});
+        jest.spyOn(common, 'forceApplyCurveStyles').mockImplementation(() => {});
+        jest.spyOn(common, 'applyDragRestrictions').mockImplementation(() => {});
+        hierarchy.calculateLayout();
+        ui.saveDefaultLayout();
+        const expandedWidth = cy.$id('root').boundingBox().w;
+        for (let i = 0; i < 4; i++) {
+            state.ui.collapsedGraphs.add(`pod${i}`);
+            cy.$id(`node${i}`).hide();
+        }
+        hierarchy.calculateLayout();
+        const collapsedWidth = cy.$id('root').boundingBox().w;
+        expect(collapsedWidth).toBeLessThan(expandedWidth / 2);
+        ui.resetLayout();
+        expect(cy.$id('root').boundingBox().w).toBeCloseTo(collapsedWidth);
+        assertSeparated(cy.$id('root').children().toArray());
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
     });
     test('collapse refresh recalculates hierarchy but leaves location layout alone', () => {
         jest.useFakeTimers();
