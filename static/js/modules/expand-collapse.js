@@ -579,7 +579,11 @@ export class ExpandCollapseModule {
             if (this.state.mode === 'hierarchy') {
                 window.hierarchyModule?.calculateLayout();
             }
-            this.state.cy.layout({ name: 'preset' }).run();
+            const cy = this.state.cy;
+            // Fit once, after recalculating the current expanded/collapsed bounds.
+            cy.layout({ name: 'preset', fit: false }).run();
+            const visible = cy.elements(':visible');
+            if (visible.length) cy.fit(visible, 50);
             // Update button states
             window.updateExpandCollapseButtons?.();
             this._layoutRefreshTimer = null;
