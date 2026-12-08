@@ -1520,8 +1520,7 @@ export class UIDisplayModule {
                 // Use a small delay to ensure layout is complete and elements are rendered
                 setTimeout(() => {
                     this.commonModule.addCytoscapeEventHandlers();
-                    // Apply curve styles after layout is complete
-                    this.commonModule.forceApplyCurveStyles();
+                    // The shared final initialization callback styles edges at 100ms.
 
                     // Show container after initialization completes
                     if (cyContainer) {

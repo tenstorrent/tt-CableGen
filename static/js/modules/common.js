@@ -1364,24 +1364,30 @@ export class CommonModule {
             return;
         }
 
-        // Update display value and apply curve styles when slider changes
-        const updateSlider = () => {
+        const updateDisplay = () => {
             const value = parseFloat(slider.value);
-            // Show "Flat" when value is 0, otherwise show multiplier
             valueDisplay.textContent = value === 0 ? 'Flat' : `${value.toFixed(1)}x`;
-
-            // Reapply curve styles with new multiplier
+        };
+        const updateSlider = () => {
+            updateDisplay();
             if (this.state && this.state.cy) {
                 this.forceApplyCurveStyles();
             }
         };
 
-        // Update on input (while dragging) and on change (when released)
+        // Import/filter setup can run repeatedly. Keep a single listener pair,
+        // including when the slider element is replaced.
+        const previous = this._curveMagnitudeSliderBinding;
+        if (previous) {
+            previous.slider.removeEventListener('input', previous.handler);
+            previous.slider.removeEventListener('change', previous.handler);
+        }
         slider.addEventListener('input', updateSlider);
         slider.addEventListener('change', updateSlider);
+        this._curveMagnitudeSliderBinding = { slider, handler: updateSlider };
 
-        // Initialize display value
-        updateSlider();
+        // Initialization has its own final styling pass after positions are ready.
+        updateDisplay();
     }
 
     /**
