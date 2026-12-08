@@ -904,123 +904,16 @@ export class HierarchyModule {
     }
 
     /**
-     * Calculate layout for hierarchy mode using dynamic spacing
+     * Calculate hierarchy layout with measured circular sibling spacing
      */
     calculateLayout() {
         if (!this.state.cy) return;
-        console.log('[hierarchy] calculateLayout start');
-
-        // Get all top-level graph nodes (no parent)
-        const topLevelNodes = this.state.cy.nodes('[type="graph"]').filter(node => {
-            const parent = node.parent();
-            return parent.length === 0;
+        this.stopLayout();
+        const roots = this.state.cy.nodes('[type="graph"]').filter(node => !node.parent().length);
+        this.common.positionHierarchySiblings(roots, {
+            x: LAYOUT_CONSTANTS.TOP_LEVEL_START_X,
+            y: LAYOUT_CONSTANTS.TOP_LEVEL_START_Y
         });
-
-        // Sort by label for consistent ordering
-        const sortedTopLevel = topLevelNodes.sort((a, b) => {
-            return a.data('label').localeCompare(b.data('label'));
-        });
-
-        if (sortedTopLevel.length === 0) return;
-
-        const numNodes = sortedTopLevel.length;
-        const collapsedGraphs = this.state.ui?.collapsedGraphs;
-        const hasCollapsedInSubtree = (n) => {
-            if (!collapsedGraphs || !(collapsedGraphs instanceof Set)) return false;
-            if (collapsedGraphs.has(n.id())) return true;
-            const descendants = n.descendants();
-            for (let i = 0; i < descendants.length; i++) {
-                if (collapsedGraphs.has(descendants[i].id())) return true;
-            }
-            return false;
-        };
-
-        // Measurement pass: position each node in a temporary vertical stack so we get accurate per-node dimensions
-        const widths = [];
-        const heights = [];
-        let tempY = LAYOUT_CONSTANTS.TOP_LEVEL_START_Y;
-        const spacing = (LAYOUT_CONSTANTS.FALLBACK_GRAPH_HEIGHT || 450) * 0.15;
-        sortedTopLevel.forEach((node) => {
-            node.position({
-                x: LAYOUT_CONSTANTS.TOP_LEVEL_START_X,
-                y: tempY
-            });
-            this.common.positionGraphChildren(node);
-            const bbox = node.boundingBox();
-            let w = (bbox.w || LAYOUT_CONSTANTS.FALLBACK_GRAPH_HEIGHT) * 1.15;
-            let h = (bbox.h || LAYOUT_CONSTANTS.FALLBACK_GRAPH_HEIGHT) * LAYOUT_CONSTANTS.GRAPH_VERTICAL_SPACING_FACTOR;
-            if (hasCollapsedInSubtree(node)) {
-                w = Math.max(w, LAYOUT_CONSTANTS.COLLAPSED_GRAPH_LAYOUT_MIN_WIDTH);
-                h = Math.max(h, LAYOUT_CONSTANTS.COLLAPSED_GRAPH_LAYOUT_MIN_HEIGHT);
-            }
-            widths.push(w);
-            heights.push(h);
-            tempY += h + spacing;
-        });
-
-        // Choose grid dimensions that make the overall layout as square as possible (minimize max(totalW, totalH))
-        // Prefer more rows (stack below) when a node is especially wide to avoid horizontal scrolling
-        const findBestGridFromDimensions = (n, ws, hs) => {
-            let bestRows = 1;
-            let bestCols = n;
-            let bestScore = Infinity;
-            for (let rows = 1; rows <= n; rows++) {
-                const cols = Math.ceil(n / rows);
-                const rowHeights = new Array(rows).fill(0);
-                const colWidths = new Array(cols).fill(0);
-                for (let i = 0; i < n; i++) {
-                    const row = i % rows;
-                    const col = Math.floor(i / rows);
-                    rowHeights[row] = Math.max(rowHeights[row], hs[i]);
-                    colWidths[col] = Math.max(colWidths[col], ws[i]);
-                }
-                const totalW = colWidths.reduce((a, b) => a + b, 0);
-                const totalH = rowHeights.reduce((a, b) => a + b, 0);
-                const score = Math.max(totalW, totalH);
-                if (score < bestScore) {
-                    bestScore = score;
-                    bestRows = rows;
-                    bestCols = cols;
-                }
-            }
-            return { rows: bestRows, cols: bestCols };
-        };
-
-        const grid = findBestGridFromDimensions(numNodes, widths, heights);
-        const gridRows = grid.rows;
-        const gridCols = grid.cols;
-
-        // Build rowHeights and colWidths from chosen grid and stored dimensions
-        const rowHeights = new Array(gridRows).fill(0);
-        const colWidths = new Array(gridCols).fill(0);
-        sortedTopLevel.forEach((node, index) => {
-            const row = index % gridRows;
-            const col = Math.floor(index / gridRows);
-            colWidths[col] = Math.max(colWidths[col], widths[index]);
-            rowHeights[row] = Math.max(rowHeights[row], heights[index]);
-        });
-
-        // Position nodes in the chosen grid (bottom->top, right->left)
-        sortedTopLevel.forEach((node, index) => {
-            const row = index % gridRows;
-            const col = Math.floor(index / gridRows);
-            const rowRev = gridRows - 1 - row;
-            const colRev = gridCols - 1 - col;
-
-            let x = LAYOUT_CONSTANTS.TOP_LEVEL_START_X;
-            for (let c = 0; c < colRev; c++) {
-                x += colWidths[c];
-            }
-
-            let y = LAYOUT_CONSTANTS.TOP_LEVEL_START_Y;
-            for (let r = 0; r < rowRev; r++) {
-                y += rowHeights[r];
-            }
-
-            node.position({ x, y });
-            this.common.positionGraphChildren(node);
-        });
-        console.log('[hierarchy] calculateLayout done');
     }
 
     /**
@@ -1941,101 +1834,14 @@ export class HierarchyModule {
         // Refresh Connection Options filter dropdowns to match current hierarchy
         this.refreshConnectionFilterDropdowns();
 
-        // Run preset layout first
-        this.stopLayout();
-        const presetLayout = this.state.cy.layout({ name: 'preset' });
-        this._hierarchyLayoutRef = presetLayout;
-        presetLayout.run();
-        this._hierarchyLayoutRef = null;
-
-        // Then apply fcose ONLY to graph-level nodes to prevent overlap
-        setTimeout(() => {
-            if (this.state.mode !== 'hierarchy' || !this.state.cy) {
-                console.log('[hierarchy] Skipping fcose (mode changed or cy gone)');
-                return;
-            }
-            const graphNodes = this.state.cy.nodes('[type="graph"]');
-            const graphCount = graphNodes.length;
-            console.log('[hierarchy] Fcose layout starting, graph nodes:', graphCount);
-            if (graphCount > 0) {
-                // Stop any previous layout so we don't stack runs and freeze the UI
-                this.stopLayout();
-                // Cap iterations for large graphs to reduce freeze duration; fcose is main-thread heavy
-                const numIter = graphCount > 30 ? 200 : graphCount > 15 ? 350 : 500;
-                try {
-                    const layout = this.state.cy.layout({
-                        name: 'fcose',
-                        eles: graphNodes,
-                        quality: 'default',
-                        randomize: false,
-                        animate: true,
-                        animationDuration: 500,
-                        fit: false,
-                        nodeDimensionsIncludeLabels: true,
-                        nodeRepulsion: 4500,
-                        idealEdgeLength: 200,
-                        nestingFactor: 0.1,
-                        gravity: 0,
-                        numIter,
-                        stop: () => {
-                            if (this.state.mode !== 'hierarchy' || !this.state.cy) return;
-                            this._hierarchyLayoutRef = null;
-                            try {
-                                console.log('[hierarchy] Fcose stop callback start');
-                                this.common.applyDragRestrictions();
-                                console.log('[hierarchy] Fcose stop: applyDragRestrictions done');
-                                this.common.forceApplyCurveStyles();
-                                console.log('[hierarchy] Fcose stop: forceApplyCurveStyles done');
-                                this.state.cy.fit(null, 50);
-                                this.state.cy.center();
-                                this.state.cy.forceRender();
-                                const cyContainer = document.getElementById('cy');
-                                if (cyContainer) {
-                                    cyContainer.style.visibility = 'visible';
-                                }
-                                console.log('[hierarchy] Fcose layout finished');
-                            } catch (e) {
-                                console.error('[hierarchy] Fcose stop callback error:', e?.message ?? e, e);
-                            }
-                        }
-                    });
-                    if (layout) {
-                        this._hierarchyLayoutRef = layout;
-                        layout.run();
-                    } else {
-                        console.warn('[hierarchy] Fcose layout extension not available, falling back to preset layout');
-                        this._hierarchyLayoutRef = null;
-                        this.state.cy.layout({ name: 'preset' }).run();
-                        this.common.forceApplyCurveStyles();
-                        this.state.cy.fit(null, 50);
-                        this.state.cy.center();
-                        this.state.cy.forceRender();
-                        const cyContainer = document.getElementById('cy');
-                        if (cyContainer) cyContainer.style.visibility = 'visible';
-                        console.log('[hierarchy] Preset fallback layout finished');
-                    }
-                } catch (e) {
-                    console.warn('[hierarchy] Error using fcose layout:', e.message, '- falling back to preset layout');
-                    this._hierarchyLayoutRef = null;
-                    this.state.cy.layout({ name: 'preset' }).run();
-                    this.common.forceApplyCurveStyles();
-                    this.state.cy.fit(null, 50);
-                    this.state.cy.center();
-                    this.state.cy.forceRender();
-                    const cyContainer = document.getElementById('cy');
-                    if (cyContainer) cyContainer.style.visibility = 'visible';
-                    console.log('[hierarchy] Preset fallback (after error) finished');
-                }
-            } else {
-                this.common.forceApplyCurveStyles();
-                this.state.cy.fit(null, 50);
-                this.state.cy.center();
-                this.state.cy.forceRender();
-                const cyContainer = document.getElementById('cy');
-                if (cyContainer) cyContainer.style.visibility = 'visible';
-                console.log('[hierarchy] No graph nodes; layout finished');
-            }
-        }, 100);
+        // Keep the deterministic circular arrangement when entering hierarchy mode.
+        this.calculateLayout();
+        this.common.forceApplyCurveStyles();
+        this.state.cy.fit(null, 50);
+        this.state.cy.center();
+        this.state.cy.forceRender();
+        const cyContainer = document.getElementById('cy');
+        if (cyContainer) cyContainer.style.visibility = 'visible';
     }
 
     /**

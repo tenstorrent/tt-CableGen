@@ -576,6 +576,9 @@ export class ExpandCollapseModule {
         }
 
         this._layoutRefreshTimer = requestAnimationFrame(() => {
+            if (this.state.mode === 'hierarchy') {
+                window.hierarchyModule?.calculateLayout();
+            }
             this.state.cy.layout({ name: 'preset' }).run();
             // Update button states
             window.updateExpandCollapseButtons?.();
