@@ -3685,8 +3685,9 @@ class NetworkCablingCytoscapeVisualizer:
                 }
             }
         
+        # `elements` already contains both nodes and edges. Do not serialize a
+        # second copy under `nodes`: consumers use the Cytoscape elements array.
         return {
-            "nodes": cytoscape_data["elements"],
             "edges": [],
             "metadata": metadata,
             "elements": cytoscape_data["elements"],
