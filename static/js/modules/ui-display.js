@@ -1547,7 +1547,7 @@ export class UIDisplayModule {
             });
             this.state.cy.endBatch();
 
-            // Update edge colors to use template-based colors (LAST STEP - ensures colors match legend)
+            // Match edge colors to the template legend.
             this.updateAllEdgeColorsToTemplateColors();
 
             // Apply JavaScript-based layout based on visualization mode
@@ -1590,8 +1590,7 @@ export class UIDisplayModule {
                     // calculateLayout() creates the hall/aisle nodes, resetLayout() does final positioning and cleanup
                     this.locationModule.calculateLayout();
 
-                    // Run DFS recalculation ONCE on initial import to ensure unique, consecutive host_index values
-                    // This is NOT tied to calculateLayout() - DFS only runs here (on import) and after structural changes
+                    // Assign consecutive host indices in import order, independently of layout.
                     this.commonModule.recalculateHostIndices({ useAlphabeticalChildrenSort: false });
 
                     // After calculateLayout creates the nodes, call resetLayout for final positioning and cleanup
@@ -1786,8 +1785,7 @@ export class UIDisplayModule {
 
         if (mode === 'hierarchy') {
             this.showExportStatus('Recalculating hierarchical layout...', 'info');
-            // Saved positions may describe fully expanded groups. Re-measure the
-            // current collapse state instead of restoring those oversized rings.
+            // Ring spacing depends on the current expanded/collapsed dimensions.
             if (this.commonModule.recalculateAllEdgeRouting) {
                 this.commonModule.recalculateAllEdgeRouting();
             }

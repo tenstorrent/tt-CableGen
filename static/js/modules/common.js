@@ -1583,8 +1583,8 @@ export class CommonModule {
         if (!this.state.cy || !edge) return 0;
         const sourceId = edge.source().id();
         const targetId = edge.target().id();
-        // Cytoscape maintains endpoint adjacency; avoid scanning the entire graph
-        // for every edge during curve styling. This stays current after edits/rerouting.
+        // Endpoint adjacency limits the lookup to incident edges and reflects
+        // the current graph after edits and rerouting.
         const betweenSame = edge.source().connectedEdges().filter(
             e => e.source().id() === sourceId && e.target().id() === targetId
         );
