@@ -9,24 +9,6 @@ export class HierarchyModule {
     constructor(state, commonModule) {
         this.state = state;
         this.common = commonModule;
-        /** @type {import('cytoscape').LayoutInstance | null} Running fcose/preset layout; stop before starting a new one. */
-        this._hierarchyLayoutRef = null;
-    }
-
-    /**
-     * Stop any running hierarchy layout (fcose/preset). Call when switching to location mode
-     * or before starting a new layout to avoid a frozen visualizer and overlapping layout runs.
-     */
-    stopLayout() {
-        if (this._hierarchyLayoutRef && typeof this._hierarchyLayoutRef.stop === 'function') {
-            try {
-                this._hierarchyLayoutRef.stop();
-                console.log('[hierarchy] Layout stopped (stopLayout)');
-            } catch (e) {
-                console.warn('[hierarchy] Error stopping layout:', e?.message ?? e);
-            }
-            this._hierarchyLayoutRef = null;
-        }
     }
 
     /**
@@ -960,7 +942,6 @@ export class HierarchyModule {
      */
     calculateLayout() {
         if (!this.state.cy) return;
-        this.stopLayout();
         const roots = this.state.cy.nodes('[type="graph"]').filter(node => !node.parent().length);
         this.positionHierarchySiblings(roots, {
             x: LAYOUT_CONSTANTS.TOP_LEVEL_START_X,
@@ -2193,7 +2174,6 @@ export class HierarchyModule {
         // Apply drag restrictions and layout
         this.common.applyDragRestrictions();
         this.calculateLayout();
-        window.saveDefaultLayout?.();
 
         // Update the connection legend (in case template structure affects it)
         if (this.state.data.currentData) {
@@ -2562,7 +2542,6 @@ export class HierarchyModule {
 
         if (this.calculateLayout) {
             this.calculateLayout();
-            window.saveDefaultLayout?.();
         }
         if (this.recolorConnections) {
             this.recolorConnections();
@@ -2936,7 +2915,6 @@ export class HierarchyModule {
                     if (!self.state.cy || self.state.mode !== 'hierarchy') return;
                     try {
                         self.calculateLayout();
-                        window.saveDefaultLayout?.();
                         self.state.cy.fit(null, 50);
                         setTimeout(() => {
                             if (self.common && typeof self.common.forceApplyCurveStyles === 'function') {
@@ -3538,7 +3516,6 @@ export class HierarchyModule {
             // Recalculate layout
             setTimeout(() => {
                 this.calculateLayout();
-                window.saveDefaultLayout?.();
                 this.state.cy.fit(null, 50);
 
                 setTimeout(() => {
@@ -5450,7 +5427,6 @@ export class HierarchyModule {
                     console.log('[hierarchy] executeMoveToTemplate: layout start');
                     self.calculateLayout();
                     console.log('[hierarchy] executeMoveToTemplate: layout done');
-                    window.saveDefaultLayout?.();
                     if (self.common && typeof self.common.forceApplyCurveStyles === 'function') {
                         self.common.forceApplyCurveStyles();
                     }

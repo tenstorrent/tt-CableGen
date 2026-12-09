@@ -1606,7 +1606,6 @@ export class UIDisplayModule {
                 this.state.cy.fit(null, 50);
                 this.state.cy.center();
                 this.state.cy.forceRender();
-                this.saveDefaultLayout();
 
                 // Show container after fit completes (hierarchy mode)
                 const cyContainer = document.getElementById('cy');
@@ -1734,45 +1733,6 @@ export class UIDisplayModule {
     }
 
     /**
-     * Save current node positions as the default layout for current mode.
-     * Layout is fully calculable (shelves, racks, aisles, halls); no separation pass.
-     */
-    saveDefaultLayout() {
-        if (!this.state.cy) return;
-        const mode = this.state.mode;
-        if (!this.state.layout[mode]) {
-            this.state.layout[mode] = new Map();
-        }
-        const map = this.state.layout[mode];
-        map.clear();
-        this.state.cy.nodes().forEach((node) => {
-            const pos = node.position();
-            map.set(node.id(), { x: pos.x, y: pos.y });
-        });
-    }
-
-    /**
-     * Restore default positions for current mode. Returns true if all current nodes had saved positions.
-     */
-    restoreDefaultLayout() {
-        if (!this.state.cy) return false;
-        const mode = this.state.mode;
-        const map = this.state.layout[mode];
-        if (!map || map.size === 0) return false;
-        const nodes = this.state.cy.nodes();
-        let allFound = true;
-        nodes.forEach((node) => {
-            const pos = map.get(node.id());
-            if (pos != null) {
-                node.position(pos);
-            } else {
-                allFound = false;
-            }
-        });
-        return allFound;
-    }
-
-    /**
      * Reset layout using current visible dimensions, including collapsed groups.
      */
     resetLayout() {
@@ -1795,7 +1755,6 @@ export class UIDisplayModule {
             this.commonModule.applyDragRestrictions();
             this.state.cy.resize();
             this.state.cy.forceRender();
-            this.saveDefaultLayout();
             this.showExportStatus('Layout reset with consistent spacing', 'success');
 
             setTimeout(() => {

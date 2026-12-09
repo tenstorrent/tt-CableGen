@@ -68,19 +68,17 @@ describe('circular hierarchy layout', () => {
         hierarchy.calculateLayout();
         expect(cy.$id('only').position()).toEqual({ x: 200, y: 200 });
     });
-    test('reset after collapse uses current sizes rather than saved expanded positions', () => {
+    test('reset after collapse uses current visible sizes', () => {
         jest.useFakeTimers();
         cy.add([add('root'), ...[0, 1, 2, 3].flatMap(i => [
             add(`pod${i}`, 'root'),
             add(`node${i}`, `pod${i}`, 'shelf', 1000, 600)
         ])]);
-        state.layout = { hierarchy: new Map() };
         const ui = new UIDisplayModule(state, common, null, hierarchy, { show: jest.fn() });
         jest.spyOn(common, 'recalculateAllEdgeRouting').mockImplementation(() => {});
         jest.spyOn(common, 'forceApplyCurveStyles').mockImplementation(() => {});
         jest.spyOn(common, 'applyDragRestrictions').mockImplementation(() => {});
         hierarchy.calculateLayout();
-        ui.saveDefaultLayout();
         const expandedWidth = cy.$id('root').boundingBox().w;
         for (let i = 0; i < 4; i++) {
             state.ui.collapsedGraphs.add(`pod${i}`);

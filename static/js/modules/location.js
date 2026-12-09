@@ -379,7 +379,6 @@ export class LocationModule {
             this.recolorConnections();
             this.updateAllShelfLabels();
             this.common.forceApplyCurveStyles();
-            window.saveDefaultLayout?.();
 
             this.state.cy.fit(null, 50);
             this.state.cy.center();
@@ -712,8 +711,6 @@ export class LocationModule {
 
                             this.common.forceApplyCurveStyles();
 
-                            window.saveDefaultLayout?.();
-
                             // Fit the view to show all nodes with padding before showing container
                             this.state.cy.fit(null, 50);
                             this.state.cy.center();
@@ -802,10 +799,6 @@ export class LocationModule {
     }
 
     switchMode() {
-        // Stop any running hierarchy layout so the visualizer doesn't stay frozen
-        if (typeof window.hierarchyModule?.stopLayout === 'function') {
-            window.hierarchyModule.stopLayout();
-        }
         // Clear all selections (including Cytoscape selections) when switching modes
         if (this.common && typeof this.common.clearAllSelections === 'function') {
             this.common.clearAllSelections();

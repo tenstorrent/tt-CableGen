@@ -92,7 +92,6 @@ const fileManagementModule = new FileManagementModule(state, apiClient, uiDispla
 // Expose commonModule for debugging
 window.commonModule = commonModule;
 window.resetLayout = resetLayout;
-window.saveDefaultLayout = saveDefaultLayout;
 
 // Expose modalManager to window for module access
 window.modalManager = modalManager;
@@ -368,7 +367,6 @@ function createConnectionInAllTemplateInstances(sourceNode, targetNode, template
 function updateAddNodeButtonState() { return uiDisplayModule.updateAddNodeButtonState(); }
 function createEmptyVisualization() { return uiDisplayModule.createEmptyVisualization(); }
 function resetLayout() { return uiDisplayModule.resetLayout(); }
-function saveDefaultLayout() { return uiDisplayModule.saveDefaultLayout(); }
 
 
 function addNewNode() {

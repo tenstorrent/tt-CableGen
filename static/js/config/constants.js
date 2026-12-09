@@ -57,14 +57,8 @@ export const LAYOUT_CONSTANTS = {
     NEW_RACK_DEFAULT_Y: 300,
     RACK_SPACING_BUFFER: 1.5,  // 50% extra space for better visual separation
 
-    // Hierarchy mode constants (percentage-based spacing)
-    // These are multipliers applied to node dimensions
-    GRAPH_VERTICAL_SPACING_FACTOR: 1.05,   // 5% extra space below each graph (tight)
-    GRAPH_PADDING_TOP_FACTOR: 0.05,        // 5% of parent height as top padding
-
-    // Shelf layout inside a graph: one gap and one margin (px)
-    SHELF_LAYOUT_GAP: 12,      // px between shelves (tight vertical spacing)
-    SHELF_LAYOUT_MARGIN: 24,   // px margin around the grid
+    // Gap between shelves in location layouts (px).
+    SHELF_LAYOUT_GAP: 12,
 
     // Clearance between sibling bounding circles in hierarchy mode (px).
     HIERARCHY_CIRCLE_GAP: 60,
@@ -74,12 +68,7 @@ export const LAYOUT_CONSTANTS = {
     TOP_LEVEL_START_Y: 200,
 
     // Fallback dimensions when node size cannot be determined
-    FALLBACK_GRAPH_HEIGHT: 450,
     FALLBACK_SHELF_WIDTH: 200,
-
-    // Minimum cell size for collapsed graph nodes in layout (room for connection curves between nodes)
-    COLLAPSED_GRAPH_LAYOUT_MIN_WIDTH: 580,
-    COLLAPSED_GRAPH_LAYOUT_MIN_HEIGHT: 420,
 
     // Minimum spacing for collapsed shelf nodes in layout (room for connection curves between shelves)
     COLLAPSED_SHELF_LAYOUT_MIN_WIDTH: 320,
