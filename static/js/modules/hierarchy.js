@@ -904,13 +904,65 @@ export class HierarchyModule {
     }
 
     /**
+     * Lay out hierarchy siblings clockwise, measuring expanded subtrees first.
+     * Bounding-box diagonals give conservative spacing for mixed-size rectangles,
+     * including labels. Moving a compound also moves its descendants.
+     */
+    positionHierarchySiblings(nodes, center) {
+        const siblings = nodes.filter(node => node.visible()).sort((a, b) =>
+            String(a.data('label') || a.id()).localeCompare(String(b.data('label') || b.id())) ||
+            a.id().localeCompare(b.id())
+        );
+        if (!siblings.length) return;
+
+        const bounds = [];
+        let maxDiameter = 0;
+        siblings.forEach(node => {
+            if (!this.state.ui?.collapsedGraphs?.has(node.id())) {
+                if (node.data('type') === 'graph') {
+                    this.positionGraphChildren(node);
+                } else if (node.data('type') === 'shelf') {
+                    this.common.arrangeTraysAndPorts(node);
+                }
+            }
+            const box = node.boundingBox({ includeLabels: true, includeOverlays: false });
+            bounds.push(box);
+            maxDiameter = Math.max(maxDiameter, Math.hypot(box.w, box.h));
+        });
+
+        const gap = LAYOUT_CONSTANTS.HIERARCHY_CIRCLE_GAP;
+        const radius = siblings.length === 1 ? 0 :
+            (maxDiameter + gap) / (2 * Math.sin(Math.PI / siblings.length));
+        siblings.forEach((node, index) => {
+            // Two siblings read naturally left-to-right; larger rings start at top.
+            const angle = (siblings.length === 2 ? Math.PI : -Math.PI / 2) +
+                index * 2 * Math.PI / siblings.length;
+            const box = bounds[index];
+            const position = node.position();
+            node.position({
+                x: center.x + radius * Math.cos(angle) + position.x - (box.x1 + box.x2) / 2,
+                y: center.y + radius * Math.sin(angle) + position.y - (box.y1 + box.y2) / 2
+            });
+        });
+    }
+
+    /** Position visible graph children around their containing hierarchy group. */
+    positionGraphChildren(graphNode) {
+        if (this.state.ui?.collapsedGraphs?.has(graphNode.id())) return;
+        this.positionHierarchySiblings(
+            graphNode.children().filter(node => ['graph', 'shelf'].includes(node.data('type'))),
+            { ...graphNode.position() }
+        );
+    }
+
+    /**
      * Calculate hierarchy layout with measured circular sibling spacing
      */
     calculateLayout() {
         if (!this.state.cy) return;
         this.stopLayout();
         const roots = this.state.cy.nodes('[type="graph"]').filter(node => !node.parent().length);
-        this.common.positionHierarchySiblings(roots, {
+        this.positionHierarchySiblings(roots, {
             x: LAYOUT_CONSTANTS.TOP_LEVEL_START_X,
             y: LAYOUT_CONSTANTS.TOP_LEVEL_START_Y
         });

@@ -214,61 +214,10 @@ export class CommonModule {
     }
 
     /**
-     * Lay out hierarchy siblings clockwise, measuring expanded subtrees first.
-     * Bounding-box diagonals give conservative spacing for mixed-size rectangles,
-     * including labels. Moving a compound also moves its descendants.
-     */
-    positionHierarchySiblings(nodes, center) {
-        const siblings = nodes.filter(node => node.visible()).sort((a, b) =>
-            String(a.data('label') || a.id()).localeCompare(String(b.data('label') || b.id())) ||
-            a.id().localeCompare(b.id())
-        );
-        if (!siblings.length) return;
-
-        const bounds = [];
-        let maxDiameter = 0;
-        siblings.forEach(node => {
-            if (!this.state.ui?.collapsedGraphs?.has(node.id())) {
-                if (node.data('type') === 'graph') {
-                    this.positionGraphChildren(node);
-                } else if (node.data('type') === 'shelf') {
-                    this.arrangeTraysAndPorts(node);
-                }
-            }
-            const box = node.boundingBox({ includeLabels: true, includeOverlays: false });
-            bounds.push(box);
-            maxDiameter = Math.max(maxDiameter, Math.hypot(box.w, box.h));
-        });
-
-        const gap = LAYOUT_CONSTANTS.HIERARCHY_CIRCLE_GAP;
-        const radius = siblings.length === 1 ? 0 :
-            (maxDiameter + gap) / (2 * Math.sin(Math.PI / siblings.length));
-        siblings.forEach((node, index) => {
-            // Two siblings read naturally left-to-right; larger rings start at top.
-            const angle = (siblings.length === 2 ? Math.PI : -Math.PI / 2) +
-                index * 2 * Math.PI / siblings.length;
-            const box = bounds[index];
-            const position = node.position();
-            node.position({
-                x: center.x + radius * Math.cos(angle) + position.x - (box.x1 + box.x2) / 2,
-                y: center.y + radius * Math.sin(angle) + position.y - (box.y1 + box.y2) / 2
-            });
-        });
-    }
-
-    /**
-     * Position graph children in circles in hierarchy mode, grids in location mode.
+     * Position graph children in a grid for location mode.
      * @param {Object} graphNode - Cytoscape graph node
      */
     positionGraphChildren(graphNode) {
-        if (this.state.mode === 'hierarchy') {
-            if (this.state.ui?.collapsedGraphs?.has(graphNode.id())) return;
-            this.positionHierarchySiblings(
-                graphNode.children().filter(node => ['graph', 'shelf'].includes(node.data('type'))),
-                { ...graphNode.position() }
-            );
-            return;
-        }
         const graphPos = graphNode.position();
         const graphBBox = graphNode.boundingBox();
         const children = graphNode.children();
