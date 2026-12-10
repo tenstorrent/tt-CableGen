@@ -214,8 +214,7 @@ export class CommonModule {
     }
 
     /**
-     * Position graph children (shelves and nested graphs) in a grid layout
-     * Shared between location and hierarchy modes
+     * Position graph children in a grid for location mode.
      * @param {Object} graphNode - Cytoscape graph node
      */
     positionGraphChildren(graphNode) {
@@ -237,14 +236,12 @@ export class CommonModule {
             });
 
             // Calculate grid dimensions - aim for roughly square aspect ratio
-            // Use column-major ordering only in hierarchy mode, row-major in location mode
             const numShelves = shelves.length;
-            const isHierarchyMode = this.state.mode === 'hierarchy';
             let gridRows;
             let gridCols;
 
             // Helper function to find the most square grid dimensions
-            const findSquareGrid = (numItems, preferRowsFirst) => {
+            const findSquareGrid = (numItems) => {
                 // Start with square root as base
                 const sqrt = Math.sqrt(numItems);
                 let bestRows, bestCols;
@@ -264,25 +261,16 @@ export class CommonModule {
                     }
                 }
 
-                return preferRowsFirst ? { rows: bestRows, cols: bestCols } : { rows: bestCols, cols: bestRows };
+                return { rows: bestCols, cols: bestRows };
             };
 
-            if (isHierarchyMode) {
-                // Hierarchy mode: always arrange shelves in a single vertical column
-                gridRows = numShelves;
-                gridCols = 1;
+            if (numShelves <= 3) {
+                gridCols = numShelves;
+                gridRows = 1;
             } else {
-                // Row-major ordering for location mode: calculate columns first, then rows
-                if (numShelves <= 3) {
-                    // For 1-3 shelves, arrange horizontally (row-major)
-                    gridCols = numShelves;
-                    gridRows = 1;
-                } else {
-                    // For 4+ shelves, calculate optimal square grid (row-major)
-                    const grid = findSquareGrid(numShelves, false);
-                    gridRows = grid.rows;
-                    gridCols = grid.cols;
-                }
+                const grid = findSquareGrid(numShelves);
+                gridRows = grid.rows;
+                gridCols = grid.cols;
             }
 
             // Use calculable dimensions per node type so layout never overlaps (no bbox)
@@ -318,15 +306,13 @@ export class CommonModule {
             const startX = graphPos.x - totalWidth / 2;
             const startY = graphPos.y - totalHeight / 2;
 
-            // Hierarchy mode: bottom->top, right->left. Location mode: top->bottom, left->right (lower shelves below higher)
+            // Location shelves run top-to-bottom, left-to-right.
             shelves.forEach((shelf, index) => {
-                const row = isHierarchyMode ? index % gridRows : Math.floor(index / gridCols);
-                const col = isHierarchyMode ? Math.floor(index / gridRows) : index % gridCols;
-                const rowRev = isHierarchyMode ? gridRows - 1 - row : row;
-                const colRev = isHierarchyMode ? gridCols - 1 - col : col;
+                const row = Math.floor(index / gridCols);
+                const col = index % gridCols;
                 shelf.position({
-                    x: startX + margin + colRev * stepX,
-                    y: startY + margin + rowRev * stepY
+                    x: startX + margin + col * stepX,
+                    y: startY + margin + row * stepY
                 });
             });
         }
@@ -335,7 +321,6 @@ export class CommonModule {
         nestedGraphs.sort((a, b) => a.data('label').localeCompare(b.data('label')));
 
         if (nestedGraphs.length > 0) {
-            const isHierarchyMode = this.state.mode === 'hierarchy';
             const collapsedGraphs = this.state.ui?.collapsedGraphs;
             const hasCollapsedInSubtree = (n) => {
                 if (!collapsedGraphs || !(collapsedGraphs instanceof Set)) return false;
@@ -369,7 +354,7 @@ export class CommonModule {
 
             // Choose grid dimensions that make the overall layout as square as possible (minimize max(totalW, totalH))
             // Prefer more rows (stack below) when nodes are wide to avoid horizontal scrolling
-            const findBestGridFromDimensions = (numItems, ws, hs, columnMajor) => {
+            const findBestGridFromDimensions = (numItems, ws, hs) => {
                 let bestRows = 1;
                 let bestCols = numItems;
                 let bestScore = Infinity;
@@ -378,8 +363,8 @@ export class CommonModule {
                     const rowHeights = new Array(rows).fill(0);
                     const colWidths = new Array(cols).fill(0);
                     for (let i = 0; i < numItems; i++) {
-                        const row = columnMajor ? i % rows : Math.floor(i / cols);
-                        const col = columnMajor ? Math.floor(i / rows) : i % cols;
+                        const row = Math.floor(i / cols);
+                        const col = i % cols;
                         rowHeights[row] = Math.max(rowHeights[row], hs[i]);
                         colWidths[col] = Math.max(colWidths[col], ws[i]);
                     }
@@ -395,7 +380,7 @@ export class CommonModule {
                 return { rows: bestRows, cols: bestCols };
             };
 
-            const grid = findBestGridFromDimensions(nestedGraphs.length, widths, heights, isHierarchyMode);
+            const grid = findBestGridFromDimensions(nestedGraphs.length, widths, heights);
             const gridRows = grid.rows;
             const gridCols = grid.cols;
 
@@ -403,14 +388,8 @@ export class CommonModule {
             const rowHeights = new Array(gridRows).fill(0);
             const colWidths = new Array(gridCols).fill(0);
             nestedGraphs.forEach((graph, index) => {
-                let row, col;
-                if (isHierarchyMode) {
-                    row = index % gridRows;
-                    col = Math.floor(index / gridRows);
-                } else {
-                    row = Math.floor(index / gridCols);
-                    col = index % gridCols;
-                }
+                const row = Math.floor(index / gridCols);
+                const col = index % gridCols;
                 colWidths[col] = Math.max(colWidths[col], widths[index]);
                 rowHeights[row] = Math.max(rowHeights[row], heights[index]);
             });
@@ -419,26 +398,18 @@ export class CommonModule {
             const startX = graphPos.x + (graphBBox.w * 0.05);
             const startY = graphPos.y + (graphBBox.h * LAYOUT_CONSTANTS.GRAPH_PADDING_TOP_FACTOR);
 
-            // Position each nested graph: hierarchy mode bottom->top right->left, location mode top->bottom left->right
+            // Position nested graphs top-to-bottom, left-to-right.
             nestedGraphs.forEach((graph, index) => {
-                let row, col;
-                if (isHierarchyMode) {
-                    row = index % gridRows;
-                    col = Math.floor(index / gridRows);
-                } else {
-                    row = Math.floor(index / gridCols);
-                    col = index % gridCols;
-                }
-                const rowRev = isHierarchyMode ? gridRows - 1 - row : row;
-                const colRev = isHierarchyMode ? gridCols - 1 - col : col;
+                const row = Math.floor(index / gridCols);
+                const col = index % gridCols;
 
                 let x = startX;
-                for (let c = 0; c < colRev; c++) {
+                for (let c = 0; c < col; c++) {
                     x += colWidths[c];
                 }
 
                 let y = startY;
-                for (let r = 0; r < rowRev; r++) {
+                for (let r = 0; r < row; r++) {
                     y += rowHeights[r];
                 }
 
@@ -1314,24 +1285,30 @@ export class CommonModule {
             return;
         }
 
-        // Update display value and apply curve styles when slider changes
-        const updateSlider = () => {
+        const updateDisplay = () => {
             const value = parseFloat(slider.value);
-            // Show "Flat" when value is 0, otherwise show multiplier
             valueDisplay.textContent = value === 0 ? 'Flat' : `${value.toFixed(1)}x`;
-
-            // Reapply curve styles with new multiplier
+        };
+        const updateSlider = () => {
+            updateDisplay();
             if (this.state && this.state.cy) {
                 this.forceApplyCurveStyles();
             }
         };
 
-        // Update on input (while dragging) and on change (when released)
+        // Import/filter setup can run repeatedly. Keep a single listener pair,
+        // including when the slider element is replaced.
+        const previous = this._curveMagnitudeSliderBinding;
+        if (previous) {
+            previous.slider.removeEventListener('input', previous.handler);
+            previous.slider.removeEventListener('change', previous.handler);
+        }
         slider.addEventListener('input', updateSlider);
         slider.addEventListener('change', updateSlider);
+        this._curveMagnitudeSliderBinding = { slider, handler: updateSlider };
 
-        // Initialize display value
-        updateSlider();
+        // Initialization has its own final styling pass after positions are ready.
+        updateDisplay();
     }
 
     /**
@@ -1555,7 +1532,9 @@ export class CommonModule {
         if (!this.state.cy || !edge) return 0;
         const sourceId = edge.source().id();
         const targetId = edge.target().id();
-        const betweenSame = this.state.cy.edges().filter(
+        // Endpoint adjacency limits the lookup to incident edges and reflects
+        // the current graph after edits and rerouting.
+        const betweenSame = edge.source().connectedEdges().filter(
             e => e.source().id() === sourceId && e.target().id() === targetId
         );
         return betweenSame.length;

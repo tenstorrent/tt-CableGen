@@ -2,9 +2,9 @@
  * UI Display Module - Handles all UI display and initialization functions
  * Extracted from visualizer.js to centralize UI logic
  */
-import { LAYOUT_CONSTANTS, CONNECTION_COLORS } from '../config/constants.js';
+import { CONNECTION_COLORS } from '../config/constants.js';
 import { verifyCytoscapeExtensions as verifyCytoscapeExtensionsUtil } from '../utils/cytoscape-utils.js';
-import { getShelfLayoutDimensions, getShelfUHeight } from '../config/node-types.js';
+import { getShelfUHeight } from '../config/node-types.js';
 
 export class UIDisplayModule {
     constructor(state, commonModule, locationModule, hierarchyModule, notificationManager, statusManager) {
@@ -14,6 +14,28 @@ export class UIDisplayModule {
         this.hierarchyModule = hierarchyModule;
         this.notificationManager = notificationManager;
         this.statusManager = statusManager;
+        this._initializationTimers = new Set();
+        this._initializationMode = null;
+    }
+
+    /** Cancel work queued by an import that has been superseded. */
+    cancelPendingInitialization() {
+        this._initializationTimers.forEach(timer => clearTimeout(timer));
+        this._initializationTimers.clear();
+        this._initializationMode = null;
+    }
+
+    /** Keep delayed import work tied to the canvas and mode that scheduled it. */
+    _scheduleInitializationTask(callback, delay) {
+        const cy = this.state.cy;
+        const mode = this.state.mode;
+        this._initializationMode = mode;
+        const timer = setTimeout(() => {
+            this._initializationTimers.delete(timer);
+            if (this.state.cy !== cy || this.state.mode !== mode || !cy || cy.destroyed()) return;
+            callback();
+        }, delay);
+        this._initializationTimers.add(timer);
     }
 
     /**
@@ -39,6 +61,9 @@ export class UIDisplayModule {
      * Update the mode indicator in the UI
      */
     updateModeIndicator() {
+        if (this._initializationMode !== null && this._initializationMode !== this.state.mode) {
+            this.cancelPendingInitialization();
+        }
         const indicator = document.getElementById('visualizationModeIndicator');
         const currentModeDiv = document.getElementById('currentMode');
         const descriptionDiv = document.getElementById('modeDescription');
@@ -1351,6 +1376,8 @@ export class UIDisplayModule {
             }
         }
 
+        this.cancelPendingInitialization();
+
         // Hide container until initialization is complete
         cyContainer.style.visibility = 'hidden';
         cyLoading.style.display = 'none';
@@ -1471,65 +1498,10 @@ export class UIDisplayModule {
 
         try {
             if (this.state.cy) {
-                // Hide container during reinitialization
-                const cyContainer = document.getElementById('cy');
-                if (cyContainer) {
-                    cyContainer.style.visibility = 'hidden';
-                }
-
-                // Clear existing elements and add new ones (batched for performance)
-                console.log('Clearing existing elements and adding new ones');
-                this.state.cy.startBatch();
-                this.state.cy.elements().remove();
-                this.state.cy.add(data.elements);
-                this.commonModule.normalizePortLabels();
-                this.state.cy.endBatch();
-
-                // In location mode, ensure shelves with racking data are in hall/aisle/rack compound nodes
-                if (this.state.mode === 'location') {
-                    const existingRacks = this.state.cy.nodes('[type="rack"]');
-                    const shelfNodes = this.state.cy.nodes('[type="shelf"]');
-                    const shelvesWithLocation = shelfNodes.filter(shelf => {
-                        const d = shelf.data();
-                        return d.hall || d.aisle || (d.rack_num !== undefined && d.rack_num !== null);
-                    });
-                    const shelfUnderRack = (shelf) => {
-                        let node = shelf;
-                        while (node.length) {
-                            const parent = node.parent();
-                            if (parent.length === 0) break;
-                            if (parent.data('type') === 'rack') return true;
-                            node = parent;
-                        }
-                        return false;
-                    };
-                    const needRebuild = shelvesWithLocation.length > 0 && (existingRacks.length === 0 || shelvesWithLocation.some(s => !shelfUnderRack(s)));
-                    if (needRebuild) {
-                        this.locationModule.rebuildLocationViewFromCurrentGraph();
-                    } else if (existingRacks.length > 0) {
-                        this.locationModule.calculateLayout();
-                    }
-                }
-
-                // Apply drag restrictions
-                this.commonModule.applyDragRestrictions();
-
-                this.state.cy.layout({ name: 'preset' }).run();
-
-                // Ensure event handlers are registered even when reusing existing instance
-                // Use a small delay to ensure layout is complete and elements are rendered
-                setTimeout(() => {
-                    this.commonModule.addCytoscapeEventHandlers();
-                    // Apply curve styles after layout is complete
-                    this.commonModule.forceApplyCurveStyles();
-
-                    // Show container after initialization completes
-                    if (cyContainer) {
-                        cyContainer.style.visibility = 'visible';
-                        cyContainer.style.opacity = '1';
-                        cyContainer.style.display = 'block';
-                    }
-                }, 50);
+                this.state.cy.batch(() => {
+                    this.state.cy.elements().remove();
+                    this.state.cy.add(data.elements);
+                });
             } else {
                 // Create new Cytoscape instance
                 console.log('Creating new Cytoscape instance');
@@ -1556,111 +1528,111 @@ export class UIDisplayModule {
                     hideEdgesOnViewport: true,
                     textureOnViewport: true  // Use texture caching for smoother pan/zoom on large graphs
                 });
+            }
 
-                // Manually sync window.cy since state.cy is not wrapped in a proxy
-                if (window.cy !== this.state.cy) {
-                    window.cy = this.state.cy;
+            this.commonModule.normalizePortLabels();
+            // Manually sync window.cy since state.cy is not wrapped in a proxy
+            if (window.cy !== this.state.cy) {
+                window.cy = this.state.cy;
+            }
+
+            // Set template-based colors for all imported graph nodes (batched for performance)
+            this.state.cy.startBatch();
+            this.state.cy.nodes('[type="graph"]').forEach(node => {
+                const templateName = node.data('template_name');
+                if (templateName) {
+                    const templateColor = this.getTemplateColor(templateName);
+                    node.data('templateColor', templateColor);
                 }
+            });
+            this.state.cy.endBatch();
 
-                // Sync legacy global variable immediately
-                // Set template-based colors for all imported graph nodes (batched for performance)
-                this.state.cy.startBatch();
-                this.state.cy.nodes('[type="graph"]').forEach(node => {
-                    const templateName = node.data('template_name');
-                    if (templateName) {
-                        const templateColor = this.getTemplateColor(templateName);
-                        node.data('templateColor', templateColor);
-                    }
+            // Match edge colors to the template legend.
+            this.updateAllEdgeColorsToTemplateColors();
+
+            // Apply JavaScript-based layout based on visualization mode
+            let rebuiltLocation = false;
+            const currentMode = this.state.mode;
+            if (currentMode === 'hierarchy') {
+                // Hierarchy mode - use hierarchical layout
+                this.hierarchyModule.calculateLayout();
+
+                // DFS recalculation ensures unique, consecutive host_index values in both modes
+                // On import (textproto or CSV): use template order for child traversal
+                this.hierarchyModule.recalculateHostIndicesForTemplates({ useAlphabeticalChildrenSort: false });
+            } else {
+                // Location mode: ensure shelves with racking info (hall/aisle/rack_num) are inside hall/aisle/rack compound nodes.
+                // Rebuild from shelf data when there are no racks, or when any shelf with location is not under a rack.
+                const existingRacks = this.state.cy.nodes('[type="rack"]');
+                const shelfNodes = this.state.cy.nodes('[type="shelf"]');
+                const shelvesWithLocation = shelfNodes.filter(shelf => {
+                    const data = shelf.data();
+                    return data.hall || data.aisle || (data.rack_num !== undefined && data.rack_num !== null);
                 });
-                this.state.cy.endBatch();
-
-                // Update edge colors to use template-based colors (LAST STEP - ensures colors match legend)
-                this.updateAllEdgeColorsToTemplateColors();
-
-                // Apply JavaScript-based layout based on visualization mode
-                const currentMode = this.state.mode;
-                if (currentMode === 'hierarchy') {
-                    // Hierarchy mode - use hierarchical layout
-                    this.hierarchyModule.calculateLayout();
-
-                    // DFS recalculation ensures unique, consecutive host_index values in both modes
-                    // On import (textproto or CSV): use template order for child traversal
-                    this.hierarchyModule.recalculateHostIndicesForTemplates({ useAlphabeticalChildrenSort: false });
-                } else {
-                    // Location mode: ensure shelves with racking info (hall/aisle/rack_num) are inside hall/aisle/rack compound nodes.
-                    // Rebuild from shelf data when there are no racks, or when any shelf with location is not under a rack.
-                    const existingRacks = this.state.cy.nodes('[type="rack"]');
-                    const shelfNodes = this.state.cy.nodes('[type="shelf"]');
-                    const shelvesWithLocation = shelfNodes.filter(shelf => {
-                        const data = shelf.data();
-                        return data.hall || data.aisle || (data.rack_num !== undefined && data.rack_num !== null);
-                    });
-                    const shelfUnderRack = (shelf) => {
-                        let node = shelf;
-                        while (node.length) {
-                            const parent = node.parent();
-                            if (parent.length === 0) break;
-                            if (parent.data('type') === 'rack') return true;
-                            node = parent;
-                        }
-                        return false;
-                    };
-                    const shelvesWithLocationNotUnderRack = shelvesWithLocation.filter(s => !shelfUnderRack(s));
-
-                    if (shelvesWithLocation.length > 0 && (existingRacks.length === 0 || shelvesWithLocationNotUnderRack.length > 0)) {
-                        console.log('[initVisualization] Shelves have racking data but are not in hall/aisle/rack - rebuilding location view');
-                        this.locationModule.rebuildLocationViewFromCurrentGraph();
-                        return; // rebuild handles layout and styling
+                const shelfUnderRack = (shelf) => {
+                    let node = shelf;
+                    while (node.length) {
+                        const parent = node.parent();
+                        if (parent.length === 0) break;
+                        if (parent.data('type') === 'rack') return true;
+                        node = parent;
                     }
+                    return false;
+                };
+                const shelvesWithLocationNotUnderRack = shelvesWithLocation.filter(s => !shelfUnderRack(s));
 
+                if (shelvesWithLocation.length > 0 && (existingRacks.length === 0 || shelvesWithLocationNotUnderRack.length > 0)) {
+                    console.log('[initVisualization] Shelves have racking data but are not in hall/aisle/rack - rebuilding location view');
+                    this.locationModule.rebuildLocationViewFromCurrentGraph();
+                    rebuiltLocation = true;
+                } else {
                     // Racks exist and all shelves with location are under them - use normal flow
                     // calculateLayout() creates the hall/aisle nodes, resetLayout() does final positioning and cleanup
                     this.locationModule.calculateLayout();
 
-                    // Run DFS recalculation ONCE on initial import to ensure unique, consecutive host_index values
-                    // This is NOT tied to calculateLayout() - DFS only runs here (on import) and after structural changes
+                    // Assign consecutive host indices in import order, independently of layout.
                     this.commonModule.recalculateHostIndices({ useAlphabeticalChildrenSort: false });
 
                     // After calculateLayout creates the nodes, call resetLayout for final positioning and cleanup
                     // Use a timeout to ensure calculateLayout's async operations complete first
-                    setTimeout(() => {
+                    this._scheduleInitializationTask(() => {
                         window.resetLayout?.();
                     }, 200);
                 }
-
-                // Fit viewport to show all content (for hierarchy mode)
-                if (currentMode === 'hierarchy') {
-                    this.state.cy.fit(null, 50);
-                    this.state.cy.center();
-                    this.state.cy.forceRender();
-                    this.saveDefaultLayout();
-
-                    // Show container after fit completes (hierarchy mode)
-                    const cyContainer = document.getElementById('cy');
-                    if (cyContainer) {
-                        cyContainer.style.visibility = 'visible';
-                        cyContainer.style.opacity = '1';
-                        cyContainer.style.display = 'block';
-                    }
-                }
-
-                // Apply drag restrictions after layout (for hierarchy mode)
-                if (currentMode === 'hierarchy') {
-                    setTimeout(() => {
-                        this.commonModule.applyDragRestrictions();
-                    }, 100);
-                }
-
-                // Add event handlers for new instance after a short delay to ensure Cytoscape is fully ready
-                // This ensures elements are rendered and handlers can properly attach to them
-                setTimeout(() => {
-                    this.commonModule.addCytoscapeEventHandlers();
-                }, 50);
             }
+
+            // Fit viewport to show all content (for hierarchy mode)
+            if (currentMode === 'hierarchy') {
+                this.state.cy.fit(null, 50);
+                this.state.cy.center();
+                this.state.cy.forceRender();
+                this.saveDefaultLayout();
+
+                // Show container after fit completes (hierarchy mode)
+                const cyContainer = document.getElementById('cy');
+                if (cyContainer) {
+                    cyContainer.style.visibility = 'visible';
+                    cyContainer.style.opacity = '1';
+                    cyContainer.style.display = 'block';
+                }
+            }
+
+            // Apply drag restrictions after layout (for hierarchy mode)
+            if (currentMode === 'hierarchy') {
+                this._scheduleInitializationTask(() => {
+                    this.commonModule.applyDragRestrictions();
+                }, 100);
+            }
+
+            // Attach handlers after elements are ready, for both fresh and reused instances.
+            // This ensures elements are rendered and handlers can properly attach to them
+            this._scheduleInitializationTask(() => {
+                this.commonModule.addCytoscapeEventHandlers();
+            }, 50);
 
             // Final fallback: ensure container is visible after reasonable timeout (only if still hidden)
             // This should rarely be needed since location mode shows in calculateLayout and hierarchy mode shows after fit
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 const cyContainer = document.getElementById('cy');
                 if (cyContainer) {
                     const computedStyle = window.getComputedStyle(cyContainer);
@@ -1686,7 +1658,7 @@ export class UIDisplayModule {
             }, 1500);
 
             // Additional safety check: ensure container is visible after a longer timeout
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 const cyContainer = document.getElementById('cy');
                 if (cyContainer) {
                     const computedStyle = window.getComputedStyle(cyContainer);
@@ -1714,11 +1686,13 @@ export class UIDisplayModule {
             this.commonModule.applyDragRestrictions();
 
             // Apply final curve styling and ensure edge colors are updated (last step)
-            setTimeout(() => {
-                this.commonModule.forceApplyCurveStyles();
+            this._scheduleInitializationTask(() => {
+                // Location rebuilding owns its asynchronous edge styling and colors.
+                if (!rebuiltLocation) {
+                    this.commonModule.forceApplyCurveStyles();
+                    this.updateAllEdgeColorsToTemplateColors();
+                }
                 window.updatePortConnectionStatus?.();
-                // Final step: ensure all edge colors match template colors from JS
-                this.updateAllEdgeColorsToTemplateColors();
 
                 // Show container after all initialization is complete
                 const cyContainer = document.getElementById('cy');
@@ -1748,12 +1722,13 @@ export class UIDisplayModule {
             window.populateTemplateFilterDropdown?.();
 
             // Re-attach handlers after dropdowns are populated to ensure they work
-            setTimeout(() => {
+            this._scheduleInitializationTask(() => {
                 window.addConnectionTypeEventHandlers?.();
             }, 200);
 
             console.log('Cytoscape initialization complete');
         } catch (error) {
+            this.cancelPendingInitialization();
             console.error('Error initializing Cytoscape:', error);
         }
     }
@@ -1798,8 +1773,7 @@ export class UIDisplayModule {
     }
 
     /**
-     * Reset layout: restore default positions (from init / full expansion) when available.
-     * Recalculation runs only when no saved default exists or structure changed (add/move/delete).
+     * Reset layout using current visible dimensions, including collapsed groups.
      */
     resetLayout() {
         if (!this.state.cy) {
@@ -1810,30 +1784,19 @@ export class UIDisplayModule {
         const mode = this.state.mode;
 
         if (mode === 'hierarchy') {
-            const map = this.state.layout.hierarchy;
-            const canRestore = map && map.size > 0 && this.state.cy.nodes().length === map.size &&
-                this.state.cy.nodes().toArray().every((node) => map.has(node.id()));
-
-            if (canRestore) {
-                this.showExportStatus('Restoring default layout...', 'info');
-                this.restoreDefaultLayout();
-                if (this.commonModule.recalculateAllEdgeRouting) {
-                    this.commonModule.recalculateAllEdgeRouting();
-                }
-                this.commonModule.forceApplyCurveStyles();
-                this.state.cy.fit(null, 50);
-                this.commonModule.applyDragRestrictions();
-                this.state.cy.resize();
-                this.state.cy.forceRender();
-                this.showExportStatus('Default layout restored', 'success');
-            } else {
-                this.showExportStatus('Recalculating hierarchical layout...', 'info');
-                this.hierarchyModule.calculateLayout();
-                this.state.cy.fit(null, 50);
-                this.commonModule.applyDragRestrictions();
-                this.saveDefaultLayout();
-                this.showExportStatus('Layout reset with consistent spacing', 'success');
+            this.showExportStatus('Recalculating hierarchical layout...', 'info');
+            // Ring spacing depends on the current expanded/collapsed dimensions.
+            if (this.commonModule.recalculateAllEdgeRouting) {
+                this.commonModule.recalculateAllEdgeRouting();
             }
+            this.hierarchyModule.calculateLayout();
+            this.commonModule.forceApplyCurveStyles();
+            this.state.cy.fit(null, 50);
+            this.commonModule.applyDragRestrictions();
+            this.state.cy.resize();
+            this.state.cy.forceRender();
+            this.saveDefaultLayout();
+            this.showExportStatus('Layout reset with consistent spacing', 'success');
 
             setTimeout(() => {
                 const statusDiv = document.getElementById('rangeStatus');

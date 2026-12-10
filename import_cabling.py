@@ -3685,8 +3685,8 @@ class NetworkCablingCytoscapeVisualizer:
                 }
             }
         
+        # `elements` is the canonical array for both nodes and edges.
         return {
-            "nodes": cytoscape_data["elements"],
             "edges": [],
             "metadata": metadata,
             "elements": cytoscape_data["elements"],

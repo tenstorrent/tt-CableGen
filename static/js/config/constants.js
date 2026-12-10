@@ -66,6 +66,9 @@ export const LAYOUT_CONSTANTS = {
     SHELF_LAYOUT_GAP: 12,      // px between shelves (tight vertical spacing)
     SHELF_LAYOUT_MARGIN: 24,   // px margin around the grid
 
+    // Clearance between sibling bounding circles in hierarchy mode (px).
+    HIERARCHY_CIRCLE_GAP: 60,
+
     // Starting positions for top-level nodes
     TOP_LEVEL_START_X: 200,
     TOP_LEVEL_START_Y: 200,
