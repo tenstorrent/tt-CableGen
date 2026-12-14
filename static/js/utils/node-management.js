@@ -5,6 +5,51 @@
  */
 
 /**
+ * Resolve rerouted edges to the real edges they stand in for.
+ *
+ * While a group is collapsed, the connection you see (and select) is a temporary
+ * "rerouted" copy whose endpoints are the collapsed nodes; the real edge between the
+ * ports is hidden. Deleting must act on the real edge: its ports drive the confirmation
+ * text and the template-wide deletion. A rerouted edge whose original is gone is kept
+ * as is, so it still gets removed.
+ *
+ * @param {Object} cy - Cytoscape instance
+ * @param {Object} edges - Cytoscape edge collection
+ * @returns {Object} Cytoscape edge collection (originals, de-duplicated)
+ */
+export function resolveReroutedEdges(cy, edges) {
+    let resolved = cy.collection();
+    edges.forEach(edge => {
+        let target = edge;
+        if (edge.data('isRerouted')) {
+            const original = cy.getElementById(edge.data('originalEdgeId'));
+            if (original.length > 0) target = original;
+        }
+        resolved = resolved.union(target);
+    });
+    return resolved;
+}
+
+/**
+ * After edges were deleted: remove rerouted copies whose original no longer exists and
+ * drop deleted edges from the saved collapse state, so a later expand does not act on
+ * removed elements.
+ *
+ * @param {Object} state - VisualizerState instance
+ */
+export function cleanUpAfterEdgeDeletion(state) {
+    state.cy.edges()
+        .filter(edge => edge.data('isRerouted') && state.cy.getElementById(edge.data('originalEdgeId')).empty())
+        .remove();
+
+    state.ui?.edgeRerouting?.forEach(data => {
+        if (data.originalEdges) {
+            data.originalEdges = data.originalEdges.filter(edge => !edge.removed());
+        }
+    });
+}
+
+/**
  * Delete multiple selected nodes and/or connections at once.
  * This function handles bulk deletion of cytoscape selections.
  * Also handles single node deletion via state.editing.selectedNode.
@@ -46,6 +91,9 @@ export function deleteMultipleSelected(state, hierarchyModule = null, commonModu
             return;
         }
     }
+
+    // Collapsed groups show rerouted stand-ins; delete the real connections behind them
+    selectedEdges = resolveReroutedEdges(state.cy, selectedEdges);
 
     const nodeCount = selectedNodes.length;
     const edgeCount = selectedEdges.length;
@@ -234,6 +282,7 @@ export function deleteMultipleSelected(state, hierarchyModule = null, commonModu
                 edge.remove();
             }
         });
+        cleanUpAfterEdgeDeletion(state);
         console.log(`Deleted ${edgeCount} connection(s)`);
     }
 
