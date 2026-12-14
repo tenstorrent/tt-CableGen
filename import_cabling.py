@@ -323,6 +323,10 @@ class NetworkCablingCytoscapeVisualizer:
         
         # Hostname to host_index mapping for port ID generation
         self.hostname_to_host_index = {}  # Will be populated during hierarchy creation
+        # Optional hostname -> host_index to use instead of the sequential counter when building the
+        # rack hierarchy (set by descriptor_view so the descriptor's host_id is kept). Must cover all
+        # hosts or none; empty (the default) keeps the sequential numbering CSV imports have always had.
+        self.host_index_override = {}
 
     def set_shelf_unit_type(self, shelf_unit_type):
         """Set the shelf unit type and initialize templates"""
@@ -2794,7 +2798,9 @@ class NetworkCablingCytoscapeVisualizer:
 
                         # Create shelf node with host_index as ID (for consistent numeric IDs)
                         # Use host_index for shelf_id to match cabling descriptor format
-                        shelf_id = str(host_index_counter)  # Use numeric index as ID (e.g., "0", "1", "2")
+                        # host_index_override (descriptor_view) keeps the descriptor's host_id; CSV imports use the counter
+                        host_index = self.host_index_override.get(hostname, host_index_counter)
+                        shelf_id = str(host_index)  # Use numeric index as ID (e.g., "0", "1", "2")
                         
                         # Build mapping from hostname to host_index for port ID generation
                         if hostname:
@@ -2808,7 +2814,7 @@ class NetworkCablingCytoscapeVisualizer:
                                     f"  Existing location: {existing_location}\n"
                                     f"  Duplicate location: {current_location}"
                                 )
-                            self.hostname_to_host_index[hostname] = host_index_counter
+                            self.hostname_to_host_index[hostname] = host_index
                         
                         shelf_label = f"{hostname}" if hostname else f"Shelf {shelf_u}"
                         shelf_node = self.create_node_from_template(
@@ -2822,7 +2828,7 @@ class NetworkCablingCytoscapeVisualizer:
                             shelf_u=shelf_u,
                             shelf_node_type=shelf_node_type,
                             hostname=hostname,
-                            host_index=host_index_counter,  # Assign sequential global index
+                            host_index=host_index,  # Sequential global index (or the descriptor host_id)
                             hall=location_info.get("hall", hall),  # Use actual hall if not in location_info
                             aisle=location_info.get("aisle", aisle),  # Use actual aisle if not in location_info
                             # Logical topology fields for CSV imports (no logical topology)
@@ -2836,7 +2842,7 @@ class NetworkCablingCytoscapeVisualizer:
                         self._update_connections_with_hostname(hall, aisle, rack_num, shelf_u, hostname)
                         
                         # Create trays and ports (use numeric shelf_id); pass hall/aisle so port nodes get location data for merge validation
-                        self._create_trays_and_ports(shelf_id, shelf_config, shelf_x, shelf_y, rack_num, shelf_u, shelf_node_type, hostname, host_id=host_index_counter, hall=hall, aisle=aisle)
+                        self._create_trays_and_ports(shelf_id, shelf_config, shelf_x, shelf_y, rack_num, shelf_u, shelf_node_type, hostname, host_id=host_index, hall=hall, aisle=aisle)
                         host_index_counter += 1
 
     def _get_shelf_location_by_hostname(self, hostname):
