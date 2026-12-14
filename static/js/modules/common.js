@@ -15,7 +15,7 @@ import {
 } from '../config/node-types.js';
 import { LAYOUT_CONSTANTS, CONNECTION_COLORS } from '../config/constants.js';
 import { ExpandCollapseModule } from './expand-collapse.js';
-import { uniqueEdgeId } from '../utils/edge-id.js';
+import { uniqueLinkEdgeId, linkEdgeId } from '../utils/edge-id.js';
 
 export class CommonModule {
     constructor(state, nodeFactory) {
@@ -3947,7 +3947,7 @@ export class CommonModule {
             }
         }
 
-        const edgeId = uniqueEdgeId(this.state.cy, sourceId, targetId);
+        const edgeId = uniqueLinkEdgeId(this.state.cy, sourceNode, targetNode);
         const sourceParent = this.getParentAtLevel(sourceNode, 2);
         const sourceHostname = sourceNode.data('hostname') || (sourceParent ? sourceParent.data('hostname') : '') || '';
         const targetParent = this.getParentAtLevel(targetNode, 2);
@@ -4234,7 +4234,7 @@ export class CommonModule {
 
             // Create the internal connection edge
             const connectionNumber = this.getNextConnectionNumber();
-            const edgeId = uniqueEdgeId(this.state.cy, portAId, portBId);
+            const edgeId = uniqueLinkEdgeId(this.state.cy, portANode, portBNode);
 
             const newEdge = {
                 data: {
@@ -4835,6 +4835,68 @@ export class CommonModule {
         if (this.state.mode === 'location' && window.locationModule) {
             window.locationModule.updateAllShelfLabels();
         }
+
+        // Edge ids are host-keyed, so they follow the new host indices
+        this.reidentifyEdges();
+    }
+
+    /**
+     * Re-derive every edge id from its endpoints' current host index, tray and port.
+     *
+     * Edge ids are the sorted pair of host-keyed port names (see utils/edge-id.js), so
+     * they go stale when recalculateHostIndices renumbers hosts. Cytoscape cannot change
+     * an element's id, so changed edges are removed and re-added (two phases, so ids can
+     * be swapped between edges), keeping their data, classes and selection. Cytoscape's
+     * json() does not carry inline styles, so the two the app sets on edges are restored
+     * explicitly: display (hidden by a filter) and the curve styles (recomputed).
+     *
+     * Skipped while any group is collapsed: the rerouting state refers to the original
+     * edges, and swapping them underneath it would orphan the rerouted ones.
+     * @returns {number} number of edges whose id changed
+     */
+    reidentifyEdges() {
+        const cy = this.state.cy;
+        if (!cy) return 0;
+        if (this.state.ui?.edgeRerouting?.size > 0) {
+            console.warn('[reidentifyEdges] Skipped: collapsed groups hold references to the current edges');
+            return 0;
+        }
+
+        const taken = new Set();
+        const renames = [];
+        cy.edges().forEach(edge => {
+            if (edge.data('isRerouted')) return;
+            const base = linkEdgeId(edge.source(), edge.target());
+            let id = base;
+            for (let n = 2; taken.has(id); n++) id = `${base}#${n}`;
+            taken.add(id);
+            if (id !== edge.id()) renames.push({ edge, id });
+        });
+        if (renames.length === 0) return 0;
+
+        const selected = this.state.editing?.selectedConnection;
+        const selectedId = selected && renames.some(r => r.edge.id() === selected.id()) ? selected.id() : null;
+        const readded = [];
+        cy.batch(() => {
+            const specs = renames.map(({ edge, id }) => {
+                const json = edge.json();
+                json.data.id = id;
+                const hidden = cy.styleEnabled() && edge.style('display') === 'none';
+                return { json, hidden };
+            });
+            renames.forEach(({ edge }) => edge.remove());
+            specs.forEach(({ json, hidden }) => {
+                const added = cy.add(json);
+                if (hidden) added.style('display', 'none');
+                readded.push(added);
+            });
+        });
+        this.applyCurveStylesToEdges(cy.collection(readded));
+        if (selectedId) {
+            const index = renames.findIndex(r => r.edge.id() === selectedId);
+            if (index >= 0) this.state.editing.selectedConnection = readded[index];
+        }
+        return renames.length;
     }
 
 }

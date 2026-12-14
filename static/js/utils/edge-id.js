@@ -38,3 +38,47 @@ export function uniqueEdgeId(cy, portIdA, portIdB) {
     }
     return id;
 }
+
+/**
+ * A port's host-keyed name: "{host_id}:t{tray}:p{port}", built from the port's data
+ * (not its node id). host_id is the index that the deployment descriptor's hosts[]
+ * is matched on, so the same link has the same key in hierarchy and location mode.
+ * @param {Object} data - port node data
+ * @returns {string|null} null when host id, tray or port is missing
+ */
+export function portKey(data) {
+    if (!data) return null;
+    const host = data.host_index ?? data.host_id;
+    if (host == null || data.tray == null || data.port == null) return null;
+    return `${host}:t${data.tray}:p${data.port}`;
+}
+
+/**
+ * Edge id for a link between two port nodes: edgeIdFor() of their host-keyed names,
+ * or of their node ids when the data needed for a host key is missing (e.g. CSV input).
+ * @param {Object} sourceNode - Cytoscape port node
+ * @param {Object} targetNode - Cytoscape port node
+ * @returns {string}
+ */
+export function linkEdgeId(sourceNode, targetNode) {
+    const a = portKey(sourceNode.data());
+    const b = portKey(targetNode.data());
+    return a && b ? edgeIdFor(a, b) : edgeIdFor(sourceNode.id(), targetNode.id());
+}
+
+/**
+ * linkEdgeId(), made unique within a Cytoscape instance (see uniqueEdgeId).
+ * @param {Object|null} cy
+ * @param {Object} sourceNode
+ * @param {Object} targetNode
+ * @returns {string}
+ */
+export function uniqueLinkEdgeId(cy, sourceNode, targetNode) {
+    const base = linkEdgeId(sourceNode, targetNode);
+    if (!cy) return base;
+    let id = base;
+    for (let n = 2; cy.getElementById(id).length > 0; n++) {
+        id = `${base}#${n}`;
+    }
+    return id;
+}

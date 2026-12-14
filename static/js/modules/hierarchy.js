@@ -4,6 +4,7 @@
  */
 import { LAYOUT_CONSTANTS } from '../config/constants.js';
 import { getNodeConfig } from '../config/node-types.js';
+import { edgeIdFor, linkEdgeId } from '../utils/edge-id.js';
 
 export class HierarchyModule {
     constructor(state, commonModule) {
@@ -656,7 +657,7 @@ export class HierarchyModule {
                         }
 
                         // Create edge for this instance
-                        const edgeId = `${instanceGraph.id()}_conn_${connIndex}`;
+                        const edgeId = linkEdgeId(sourcePortNode, targetPortNode);
                         const edge = {
                             data: {
                                 id: edgeId,
@@ -2525,7 +2526,7 @@ export class HierarchyModule {
             this.processDeferredConnections(deferred, edgesToAdd);
         });
 
-        connections.forEach((conn, idx) => {
+        connections.forEach((conn) => {
             const lcaGraphIdx = this._getLowestCommonAncestorGraphIndex(nodes, conn.sourceIndex, conn.targetIndex);
             if (lcaGraphIdx !== undefined && graphsWithTemplateConnections.has(lcaGraphIdx)) {
                 return;
@@ -2536,7 +2537,9 @@ export class HierarchyModule {
             const srcNewId = oldIdToNewId.get(srcOldId);
             const tgtNewId = oldIdToNewId.get(tgtOldId);
             if (srcNewId == null || tgtNewId == null) return;
-            const edgeId = `paste_conn_${Date.now()}_${idx}`;
+            // Pasted nodes are not in the graph yet; the final host-keyed id is assigned by
+            // reidentifyEdges() after the host indices are recalculated.
+            const edgeId = edgeIdFor(srcNewId, tgtNewId);
             const templateName = (nodes[conn.sourceIndex] && nodes[conn.sourceIndex].data && nodes[conn.sourceIndex].data.template_name) || '';
             const depth = (nodes[conn.sourceIndex] && nodes[conn.sourceIndex].data && nodes[conn.sourceIndex].data.depth) != null ? nodes[conn.sourceIndex].data.depth : 0;
             const connectionColor = this.common.getTemplateColor(templateName);
