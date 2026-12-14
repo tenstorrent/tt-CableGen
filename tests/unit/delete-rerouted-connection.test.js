@@ -81,6 +81,28 @@ describe('deleting a connection between collapsed groups', () => {
         expect(cy.getElementById('r').length).toBe(0);
     });
 
+    test('location mode: a connection between two collapsed racks is deleted too', () => {
+        const cy = createHeadlessCy([
+            { group: 'nodes', data: { id: 'rack1', type: 'rack' } },
+            { group: 'nodes', data: { id: 'rack2', type: 'rack' } },
+            { group: 'nodes', data: { id: 'p1', type: 'port', parent: 'rack1' } },
+            { group: 'nodes', data: { id: 'p2', type: 'port', parent: 'rack2' } },
+            { group: 'edges', data: { id: 'e', source: 'p1', target: 'p2' } },
+            { group: 'edges', data: { id: 'r', source: 'rack1', target: 'rack2', isRerouted: true, originalEdgeId: 'e' } }
+        ]);
+        const state = {
+            cy,
+            mode: 'location',
+            data: { initialMode: null },
+            editing: { selectedNode: null, selectedConnection: null, selectedFirstPort: null },
+            ui: { edgeRerouting: new Map([['rack1', { originalEdges: cy.collection('#e') }]]) }
+        };
+        cy.getElementById('r').select();
+        deleteMultipleSelected(state);
+        expect(cy.edges().length).toBe(0);
+        expect(state.ui.edgeRerouting.get('rack1').originalEdges.length).toBe(0);
+    });
+
     test('an unrelated rerouted stand-in is left alone', () => {
         const { cy, state } = collapsedPair();
         cy.add([
