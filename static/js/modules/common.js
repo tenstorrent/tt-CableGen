@@ -15,6 +15,7 @@ import {
 } from '../config/node-types.js';
 import { LAYOUT_CONSTANTS, CONNECTION_COLORS } from '../config/constants.js';
 import { ExpandCollapseModule } from './expand-collapse.js';
+import { uniqueEdgeId } from '../utils/edge-id.js';
 
 export class CommonModule {
     constructor(state, nodeFactory) {
@@ -3946,7 +3947,7 @@ export class CommonModule {
             }
         }
 
-        const edgeId = `edge_${sourceId}_${targetId}_${Date.now()}`;
+        const edgeId = uniqueEdgeId(this.state.cy, sourceId, targetId);
         const sourceParent = this.getParentAtLevel(sourceNode, 2);
         const sourceHostname = sourceNode.data('hostname') || (sourceParent ? sourceParent.data('hostname') : '') || '';
         const targetParent = this.getParentAtLevel(targetNode, 2);
@@ -4233,7 +4234,7 @@ export class CommonModule {
 
             // Create the internal connection edge
             const connectionNumber = this.getNextConnectionNumber();
-            const edgeId = `connection_${connectionNumber}`;
+            const edgeId = uniqueEdgeId(this.state.cy, portAId, portBId);
 
             const newEdge = {
                 data: {

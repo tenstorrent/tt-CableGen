@@ -40,7 +40,7 @@ describe('ConnectionFactory', () => {
         });
         expect(state.getNextConnectionNumber).toHaveBeenCalled();
         expect(result.data.connection_number).toBe(42);
-        expect(result.data.id).toBe('connection_42');
+        expect(result.data.id).toBe('port_1~port_2');
     });
 
     test('createConnection accepts port ids as strings', () => {
@@ -104,7 +104,7 @@ describe('ConnectionFactory', () => {
             targetPort: 'p2'
         });
         expect(result.data).toBeDefined();
-        expect(result.data.id).toBe('connection_1');
+        expect(result.data.id).toBe('p1~p2');
         expect(result.data.source).toBe('p1');
         expect(result.data.target).toBe('p2');
         expect(result.classes).toBe('connection');

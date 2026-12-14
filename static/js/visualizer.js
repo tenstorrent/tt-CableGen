@@ -39,6 +39,7 @@ import { deleteMultipleSelected as deleteMultipleSelectedUtil, deleteConnectionF
 import { verifyCytoscapeExtensions as verifyCytoscapeExtensionsUtil } from './utils/cytoscape-utils.js';
 import { copySelection as copySelectionUtil, hasClipboard as hasClipboardUtil } from './utils/copy-paste.js';
 import { ApiClient } from './api/api-client.js';
+import { edgeIdFor } from './utils/edge-id.js';
 import { NotificationManager } from './ui/notification-manager.js';
 import { ModalManager } from './ui/modal-manager.js';
 import { StatusManager } from './ui/status-manager.js';
@@ -1448,7 +1449,6 @@ function mergeCablingGuideData(existingData, newData, prefix) {
 
     // New edges: resolve source/target to existing node id (when same identity) or prefixed new id; only add if both endpoints exist in merged graph
     const newEdgesToAdd = [];
-    let edgeIndex = 0;
     const addedEdgeKeys = new Set(existingEdgeKeysByNodeId);
     const mergedNodeIds = new Set(existingIds);
     newNodesToAdd.forEach((el) => {
@@ -1469,7 +1469,7 @@ function mergeCablingGuideData(existingData, newData, prefix) {
         if (addedEdgeKeys.has(edgeKey)) return;
         addedEdgeKeys.add(edgeKey);
 
-        const edgeId = `add_${prefix}_${edgeIndex++}`;
+        const edgeId = edgeIdFor(sourceId, targetId);
         newEdgesToAdd.push({
             group: 'edges',
             data: {

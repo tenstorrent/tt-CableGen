@@ -2,6 +2,8 @@
  * Factory for creating connections (edges)
  * Centralizes edge creation logic
  */
+import { uniqueEdgeId } from '../utils/edge-id.js';
+
 export class ConnectionFactory {
     constructor(state) {
         this.state = state;
@@ -36,7 +38,7 @@ export class ConnectionFactory {
         const targetPortId = typeof targetPort === 'string' ? targetPort : targetPort.id();
         
         const connectionNumber = this.state.getNextConnectionNumber();
-        const edgeId = `connection_${connectionNumber}`;
+        const edgeId = uniqueEdgeId(this.state.cy, sourcePortId, targetPortId);
         
         // Determine color if not provided
         let connectionColor = color;

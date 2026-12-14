@@ -37,6 +37,18 @@ except ImportError:
     PROTOBUF_AVAILABLE = False
 
 
+def edge_id_for(port_id_a, port_id_b):
+    """Stable edge id: the two port ids, sorted, joined with "~".
+
+    Port ids are ``{host}:t{tray}:p{port}``; a port carries one connection, so the
+    pair identifies the link. The id is the same on every render of the same
+    topology, so external systems (e.g. live link status) can refer to it. The
+    JS twin is ``edgeIdFor`` in static/js/utils/edge-id.js: keep them identical.
+    """
+    a, b = str(port_id_a), str(port_id_b)
+    return f"{a}~{b}" if a <= b else f"{b}~{a}"
+
+
 class NetworkCablingCytoscapeVisualizer:
     """Professional network cabling topology visualizer using cytoscape.js with templates
     
@@ -3043,6 +3055,17 @@ class NetworkCablingCytoscapeVisualizer:
                 )
                 self.nodes.append(port_node)
 
+    def _edge_id(self, port_id_a, port_id_b):
+        """edge_id_for(), made unique within this graph (a repeated pair gets #2, #3...)."""
+        used = self.__dict__.setdefault("_used_edge_ids", set())
+        base = edge_id_for(port_id_a, port_id_b)
+        edge_id, n = base, 2
+        while edge_id in used:
+            edge_id = f"{base}#{n}"
+            n += 1
+        used.add(edge_id)
+        return edge_id
+
     def create_connection_edges(self):
         """Create edges representing connections between ports"""
         # Handle descriptor connections differently
@@ -3064,7 +3087,7 @@ class NetworkCablingCytoscapeVisualizer:
             # Create edge data
             edge_data = {
                 "data": {
-                    "id": f"connection_{i}",
+                    "id": self._edge_id(src_port_id, dst_port_id),
                     "source": src_port_id,
                     "target": dst_port_id,
                     "cable_length": connection["cable_length"],
@@ -3134,7 +3157,7 @@ class NetworkCablingCytoscapeVisualizer:
             # Create edge data
             edge_data = {
                 "data": {
-                    "id": f"connection_{connection_counter}",
+                    "id": self._edge_id(src_port_id, dst_port_id),
                     "source": src_port_id,
                     "target": dst_port_id,
                     "cable_type": conn['cable_type'],
@@ -3231,7 +3254,7 @@ class NetworkCablingCytoscapeVisualizer:
                 # Create edge data for internal connection
                 edge_data = {
                     "data": {
-                        "id": f"connection_{connection_counter}",
+                        "id": self._edge_id(port_a_id, port_b_id),
                         "source": port_a_id,
                         "target": port_b_id,
                         "cable_type": port_type,  # Use the port type as cable type (QSFP_DD, WARP100, etc.)
@@ -3429,7 +3452,7 @@ class NetworkCablingCytoscapeVisualizer:
             # Create edge data for internal connection
             edge_data = {
                 "data": {
-                    "id": f"connection_{connection_counter}",
+                    "id": self._edge_id(port_a_id, port_b_id),
                     "source": port_a_id,
                     "target": port_b_id,
                     "cable_type": port_type,
@@ -3966,7 +3989,7 @@ def merge_cabling_guide_data(existing_data, new_data, prefix):
             continue
         added_edge_keys.add(edge_key)
         edge_data = dict(d)
-        edge_data["id"] = f"add_{prefix}_{i}"
+        edge_data["id"] = edge_id_for(source_id, target_id)
         edge_data["source"] = source_id
         edge_data["target"] = target_id
         new_edges_to_add.append({"group": "edges", "data": edge_data})
