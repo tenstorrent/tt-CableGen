@@ -760,6 +760,9 @@ export class FileManagementModule {
             window.setVisualizationMode?.('location');
             window.location_switchMode?.();
             window.updateModeIndicator?.();
+            // initVisualization queued the tap handlers for the mode it started in (hierarchy); that queue drops
+            // its work when the mode changes, so register them now or selecting an element shows no popup.
+            this.uiDisplayModule.commonModule.addCytoscapeEventHandlers();
 
             let message = result.message || 'Descriptors loaded successfully!';
             if (result.unknown_types && result.unknown_types.length > 0) {

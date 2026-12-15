@@ -59,6 +59,35 @@ describe('FileManagementModule', () => {
         });
     });
 
+    describe('loadExternalDescriptors', () => {
+        afterEach(() => {
+            delete window.cy;
+            delete window.initVisualization;
+            delete window.setVisualizationMode;
+            delete window.location_switchMode;
+        });
+
+        test('registers the tap handlers after switching to the location view', async () => {
+            const order = [];
+            state.data = {};
+            state.editing = {};
+            notificationManager = { error: jest.fn(), hide: jest.fn(), info: jest.fn(), success: jest.fn() };
+            apiClient = { loadExternalDescriptors: jest.fn().mockResolvedValue({ success: true, data: { elements: [] }, message: 'ok' }) };
+            uiDisplayModule = { commonModule: { addCytoscapeEventHandlers: jest.fn(() => order.push('handlers')) } };
+            module = new FileManagementModule(state, apiClient, uiDisplayModule, notificationManager);
+            module.removeGlobalDragAndDrop = jest.fn();
+            window.cy = { nodes: () => ({ length: 1 }) };
+            window.initVisualization = jest.fn();
+            window.setVisualizationMode = jest.fn(() => order.push('mode'));
+            window.location_switchMode = jest.fn(() => order.push('switch'));
+
+            await module.loadExternalDescriptors('https://x/c.textproto', 'https://x/d.textproto');
+
+            // The queue init leaves behind is dropped by the mode change, so selecting an element showed no popup.
+            expect(order).toEqual(['mode', 'switch', 'handlers']);
+        });
+    });
+
     describe('determineModeFromFile', () => {
         test('returns "location" for .csv', () => {
             expect(module.determineModeFromFile('data.csv')).toBe('location');
