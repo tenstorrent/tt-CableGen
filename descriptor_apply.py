@@ -106,9 +106,40 @@ def parse_deployment_hosts(deployment_textproto: str) -> List[Dict[str, Any]]:
                 "rack_num": host.rack if host.rack else 0,
                 "shelf_u": host.shelf_u if host.shelf_u else 0,
                 "hostname": host.host.strip() if host.host else "",
+                "node_type": host.node_type.strip() if host.node_type else "",
             }
         )
     return hosts
+
+
+def _hardware_type(node_type: Optional[str]) -> str:
+    """A node type as written, for comparing a shelf with a deployment host.
+
+    The only aliasing is the importer's ``BH_GALAXY`` -> ``BH_GALAXY_REV_AB``. There is no suffix
+    handling: ``..._TORUS`` and ``..._DEFAULT`` types only match themselves.
+    """
+    t = (node_type or "").strip().upper()
+    return "BH_GALAXY_REV_AB" if t == "BH_GALAXY" else t
+
+
+def _check_node_types(shelves: List[Dict[str, Any]], hosts: List[Dict[str, Any]]) -> None:
+    """Raise when a deployment host is different hardware than the shelf mapped to it."""
+    bad = []
+    for shelf in shelves:
+        host_id = _shelf_host_id(shelf)
+        if not (isinstance(host_id, int) and 0 <= host_id < len(hosts)):
+            continue
+        want = _hardware_type(shelf.get("shelf_node_type") or shelf.get("node_type"))
+        have = _hardware_type(hosts[host_id]["node_type"])
+        if want and have and want != have:
+            bad.append((host_id, want, have))
+    if bad:
+        pairs = sorted({(w, h) for _, w, h in bad})
+        kinds = ", ".join(f"cabling {w} vs deployment {h}" for w, h in pairs[:3])
+        raise DeploymentApplyError(
+            f"Cabling and deployment descriptors are for different node types ({kinds}); "
+            f"{len(bad)} of {len(hosts)} hosts differ."
+        )
 
 
 def _shelf_host_id(node_data: Dict[str, Any]) -> Optional[Any]:
@@ -149,6 +180,8 @@ def apply_deployment(
             shelves.append(data)
             if _shelf_host_id(data) is not None:
                 report.shelf_host_count += 1
+
+    _check_node_types(shelves, hosts)
 
     if strict:
         unmatched = sorted(

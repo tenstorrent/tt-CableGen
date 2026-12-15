@@ -35,6 +35,45 @@ class ParseTests(unittest.TestCase):
             parse_deployment_hosts("hosts: { not_a_field: 1 }")
 
 
+class NodeTypeTests(unittest.TestCase):
+    @staticmethod
+    def deploy(node_type):
+        return f'hosts: {{ hall: "H" aisle: "A" rack: 1 shelf_u: 2 node_type: "{node_type}" host: "h" }}'
+
+    @staticmethod
+    def typed(node_type):
+        s = shelf(0)
+        s["data"]["shelf_node_type"] = node_type
+        return graph(s)
+
+    def test_different_hardware_is_rejected_and_nothing_is_modified(self):
+        data = self.typed("BH_GALAXY_REV_C")
+        with self.assertRaises(DeploymentApplyError) as ctx:
+            apply_deployment(data, self.deploy("BH_GALAXY_REV_AB"))
+        self.assertIn("different node types", str(ctx.exception))
+        self.assertNotIn("hall", shelf_data(data, 0))
+
+    def test_bare_bh_galaxy_is_rev_ab(self):
+        self.assertEqual(apply_deployment(self.typed("BH_GALAXY_REV_AB"), self.deploy("BH_GALAXY")).updated_count, 1)
+
+    def test_the_same_type_matches_ignoring_case_and_whitespace(self):
+        data = self.typed("bh_galaxy_rev_ab ")
+        self.assertEqual(apply_deployment(data, self.deploy("BH_GALAXY_REV_AB")).updated_count, 1)
+
+    def test_suffixed_types_are_not_recognized_as_the_base_type(self):
+        for shelf_type, deploy_type in [
+            ("BH_GALAXY_REV_AB", "BH_GALAXY_REV_AB_XY_TORUS"),
+            ("N300_LB", "N300_LB_DEFAULT"),
+        ]:
+            with self.subTest(shelf=shelf_type, deploy=deploy_type):
+                with self.assertRaises(DeploymentApplyError):
+                    apply_deployment(self.typed(shelf_type), self.deploy(deploy_type))
+
+    def test_a_missing_node_type_on_either_side_is_not_checked(self):
+        self.assertEqual(apply_deployment(graph(shelf(0)), self.deploy("BH_GALAXY_REV_C")).updated_count, 1)
+        self.assertEqual(apply_deployment(self.typed("BH_GALAXY_REV_C"), self.deploy("")).updated_count, 1)
+
+
 class ApplyTests(unittest.TestCase):
     def test_matched_pair_stamps_location_and_hostname(self):
         data = graph(shelf(0), shelf(1))
