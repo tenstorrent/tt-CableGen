@@ -193,11 +193,17 @@ function renderPanel() {
         return;
     }
     const shelves = c.nodes('[type="shelf"]').sort((a, b) => (a.data('host_index') ?? 0) - (b.data('host_index') ?? 0));
+    // name -> { n: cables, depth: deepest level it is declared at }; listed root first, in hierarchy order
     const templateCounts = new Map();
     c.edges().filter((e) => !e.data('isRerouted')).forEach((e) => {
         const name = e.data('template_name') || NO_TEMPLATE;
-        templateCounts.set(name, (templateCounts.get(name) || 0) + 1);
+        const depth = e.data('depth') ?? Infinity;   // cables with no template sort last
+        const t = templateCounts.get(name) || { n: 0, depth };
+        t.n += 1;
+        t.depth = Math.max(t.depth, depth);
+        templateCounts.set(name, t);
     });
+    const orderedTemplates = [...templateCounts.entries()].sort((a, b) => (a[1].depth - b[1].depth) || a[0].localeCompare(b[0]));
     const groups = logicalGroups(shelves.map((s) => s.data('logical_path') || []));
 
     $('vtLocationPane').innerHTML = `
@@ -211,7 +217,7 @@ function renderPanel() {
 
     $('vtHierarchyPane').innerHTML = `
         <div class="vt-group">Template</div>
-        ${[...templateCounts.entries()].sort().map(([name, n]) => `<label class="vt-row"><input type="checkbox" data-template="${escapeHtml(name)}" ${filter.templatesOff.has(name) ? '' : 'checked'}> ${escapeHtml(name)} <span class="vt-count">${n}</span></label>`).join('') || '<div class="vt-empty">No templates</div>'}
+        ${orderedTemplates.map(([name, { n }]) => `<label class="vt-row"><input type="checkbox" data-template="${escapeHtml(name)}" ${filter.templatesOff.has(name) ? '' : 'checked'}> ${escapeHtml(name)} <span class="vt-count">${n}</span></label>`).join('') || '<div class="vt-empty">No templates</div>'}
         <div class="vt-group">Touching logical group</div>
         <select id="vtGroupSelect">
             <option value="">All groups</option>
