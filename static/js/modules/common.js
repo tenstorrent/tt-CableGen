@@ -852,7 +852,7 @@ export class CommonModule {
      * @param {Object} node - Cytoscape node object
      */
     handleRightClickEdit(evt, node) {
-        if (!node || !node.data) {
+        if (window.CABLEGEN_READ_ONLY || !node || !node.data) {
             return;
         }
 
@@ -2480,6 +2480,13 @@ export class CommonModule {
             if (data.host_index !== undefined) {
                 html += `Host Index: host_${data.host_index}<br>`;
             }
+
+            // The read-only viewer shows the logical position taken from the cabling descriptor.
+            if (window.CABLEGEN_READ_ONLY && data.type === 'shelf' && data.logical_path) {
+                html += `<br><strong>Logical Position:</strong><br>`;
+                const logicalPath = [...data.logical_path, data.child_name].filter(Boolean);
+                if (logicalPath.length > 0) html += `Path: ${logicalPath.join(' → ')}<br>`;
+            }
         } else {
             // For other node types (tray, port), show hierarchical location with individual fields
             let locationData = {};
@@ -2853,6 +2860,12 @@ export class CommonModule {
             if (edgeData.connection_number !== undefined) {
                 html += `Connection #: ${edgeData.connection_number}<br>`;
             }
+        }
+
+        // The read-only viewer identifies a link by its stable id and shows the cabling descriptor's template.
+        if (window.CABLEGEN_READ_ONLY) {
+            if (edgeData.template_name) html += `Template: ${edgeData.template_name}<br>`;
+            html += `Link ID: ${edgeData.id}<br>`;
         }
 
         content.innerHTML = html;

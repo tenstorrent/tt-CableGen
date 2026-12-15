@@ -81,6 +81,11 @@ class BuildLocationViewTest(unittest.TestCase):
         with self.assertRaisesRegex(DeploymentApplyError, "location"):
             build_location_view(self.cabling, dup)
 
+    def test_markup_in_a_hostname_is_rejected(self):
+        bad = self.deploy.replace("metal-wh-18", "<img src=x onerror=alert(1)>", 1)
+        with self.assertRaisesRegex(DeploymentApplyError, "not allowed"):
+            build_location_view(self.cabling, bad)
+
     def test_invalid_cabling_raises(self):
         with self.assertRaises(DeploymentApplyError):
             build_location_view("this is not a descriptor {", self.deploy)

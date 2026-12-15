@@ -1,0 +1,744 @@
+    <style>
+        /* Prevent browser theming from affecting text readability */
+        * {
+            color-scheme: light;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f8f9fa;
+            color: #333333;
+        }
+
+        /* Mode-specific visibility classes */
+        .location-mode-only {
+            display: none;
+        }
+
+        .hierarchy-mode-only {
+            display: none;
+        }
+
+        /* When in location mode, show location-only elements */
+        body.mode-location .location-mode-only {
+            display: block;
+        }
+
+        /* When in hierarchy mode, show hierarchy-only elements */
+        body.mode-hierarchy .hierarchy-mode-only {
+            display: block;
+        }
+
+        /* Ensure all text elements have explicit colors */
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6,
+        p,
+        div,
+        span,
+        label,
+        input,
+        select,
+        button,
+        textarea {
+            color: inherit;
+        }
+
+        /* Force text colors to be explicit and readable */
+        .sidebar {
+            color: #333333;
+        }
+
+        .sidebar * {
+            color: inherit;
+        }
+
+        .header {
+            background-color: #343a40;
+            color: white;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+        }
+
+
+        .container {
+            display: flex;
+            height: calc(100vh - 60px);
+        }
+
+        .sidebar {
+            width: 350px;
+            min-width: 280px;
+            background-color: white;
+            border-right: 1px solid #dee2e6;
+            padding: 20px;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        .sidebar h3 {
+            margin-top: 0;
+            color: #343a40;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+        }
+
+        /* Tab Navigation Styles */
+        .tab-navigation {
+            display: flex;
+            margin-bottom: 0;
+            border-bottom: 2px solid #dee2e6;
+            gap: 0;
+            background-color: #f8f9fa;
+            border-radius: 8px 8px 0 0;
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 14px 20px;
+            background-color: transparent;
+            color: #6c757d;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+            border-bottom: 3px solid transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .tab-button:hover {
+            background-color: #e9ecef;
+            color: #495057;
+        }
+
+        .tab-button.active {
+            background-color: white;
+            color: #007bff;
+            border-bottom: 3px solid #007bff;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .upload-section {
+            background-color: #f8f9fa;
+            border: 2px dashed #007bff;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        .upload-section.dragover {
+            background-color: #e3f2fd;
+            border-color: #0056b3;
+        }
+
+        .mode-badge {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+
+        .mode-badge.csv-mode {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .mode-badge.textproto-mode {
+            background-color: #cce5ff;
+            color: #004085;
+        }
+
+        .file-input {
+            margin: 10px 0;
+        }
+
+        .file-input input[type="file"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+            background-color: white;
+            color: #333333;
+        }
+
+        /* Ensure all form elements are readable */
+        input,
+        select,
+        textarea {
+            background-color: white !important;
+            color: #333333 !important;
+            border: 1px solid #ccc !important;
+        }
+
+        input::placeholder,
+        textarea::placeholder {
+            color: #666666 !important;
+        }
+
+        .upload-btn {
+            width: 100%;
+            padding: 12px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        .upload-btn:hover {
+            background: #0056b3;
+        }
+
+        .upload-btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: #007bff;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+            display: none;
+        }
+
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+            display: none;
+        }
+
+        .range-filter-section {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin-bottom: 20px;
+            color: #333333;
+        }
+
+        .range-filter-section * {
+            color: #333333;
+        }
+
+        .range-filter-section label {
+            color: #333333 !important;
+            font-weight: bold;
+        }
+
+        .info-panel {
+            background-color: #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            margin-top: 20px;
+            font-size: 14px;
+            line-height: 1.4;
+            color: #333333;
+        }
+
+        .info-panel * {
+            color: #333333 !important;
+        }
+
+        /* Collapsible sections */
+        .collapsible-header {
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #007bff;
+            margin-bottom: 10px;
+            transition: background-color 0.2s ease, padding 0.2s ease, margin 0.2s ease;
+        }
+
+        .collapsible-header:hover {
+            background-color: #f8f9fa;
+            border-radius: 4px;
+        }
+
+        /* Nested collapsible headers (subsections) should have different hover styling */
+        .collapsible-content .collapsible-header {
+            padding: 8px 0;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .collapsible-content .collapsible-header:hover {
+            background-color: #f0f0f0;
+            border-radius: 4px;
+            padding: 8px 5px;
+        }
+
+        .collapsible-content {
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+        .collapsible-content.collapsed {
+            max-height: 0;
+        }
+
+        .collapsible-content.expanded {
+            max-height: 2000px;
+        }
+
+        .collapsible-arrow {
+            transition: transform 0.3s ease;
+            font-size: 14px;
+            color: #007bff;
+        }
+
+        .collapsible-arrow.expanded {
+            transform: rotate(90deg);
+        }
+
+        /* Ensure all text in the sidebar is readable */
+        .sidebar h3 {
+            color: #343a40 !important;
+        }
+
+        .sidebar h4 {
+            color: #333333 !important;
+        }
+
+        /* Fix any potential dark text on dark background issues */
+        .sidebar div,
+        .sidebar span,
+        .sidebar p {
+            color: #333333 !important;
+        }
+
+        #cy {
+            flex: 1;
+            background: white;
+            position: relative;
+        }
+
+        /* Simple edge label styling - high z-index to ensure above all nodes */
+        .cy-edge-label {
+            background-color: #ffffff !important;
+            border: 2px solid #333333 !important;
+            border-radius: 4px !important;
+            padding: 3px 6px !important;
+            font-size: 11px !important;
+            font-weight: bold !important;
+            color: #333333 !important;
+            z-index: 1500 !important;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+        }
+
+        /* Ensure expand-collapse cue buttons are on top and clickable */
+        .cy-expand-collapse-cue,
+        [class*="cy-expand-collapse"],
+        [class*="expand-collapse-cue"] {
+            z-index: 9999 !important;
+            pointer-events: auto !important;
+            cursor: pointer !important;
+        }
+
+        /* Hide cues on tray and port nodes - use more aggressive selectors */
+        /* The extension renders cues as SVG elements, so we need to target them via Cytoscape's node data */
+        svg g[data-node-type="tray"] [class*="expand-collapse"],
+        svg g[data-node-type="port"] [class*="expand-collapse"],
+        svg g[class*="cy-node-tray"] [class*="expand-collapse"],
+        svg g[class*="cy-node-port"] [class*="expand-collapse"],
+        svg g[data-node-type="tray"] g[class*="expand-collapse"],
+        svg g[data-node-type="port"] g[class*="expand-collapse"],
+        svg g[class*="cy-node-tray"] g[class*="expand-collapse"],
+        svg g[class*="cy-node-port"] g[class*="expand-collapse"] {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        /* Alternative: Hide cues based on node ID pattern (if tray nodes have specific IDs) */
+        svg g[id*="tray"] [class*="expand-collapse"],
+        svg g[id*="port"] [class*="expand-collapse"],
+        svg g[id*="tray"] g[class*="expand-collapse"],
+        svg g[id*="port"] g[class*="expand-collapse"] {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        /* Hide any SVG groups that look like cues near tray/port nodes */
+        svg g[class*="expand-collapse-cue"] {
+            pointer-events: auto !important;
+        }
+
+        /* But hide them if they're associated with tray/port nodes */
+        svg g[data-node-type="tray"]~g[class*="expand-collapse-cue"],
+        svg g[data-node-type="port"]~g[class*="expand-collapse-cue"] {
+            display: none !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        /* Selected edge labels on top */
+        .cy-edge:selected .cy-edge-label {
+            z-index: 2500 !important;
+            background-color: #ffff99 !important;
+            border: 2px solid #ff6600 !important;
+            box-shadow: 0 2px 4px rgba(255, 102, 0, 0.4) !important;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-size: 18px;
+            color: #666;
+        }
+
+        .node-info {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.95);
+            border: 2px solid #ff0000;
+            border-radius: 8px;
+            padding: 15px;
+            min-width: 250px;
+            max-width: 350px;
+            font-size: 16px;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(255, 0, 0, 0.3);
+            color: #000000;
+            display: none;
+            z-index: 1000;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            overflow: hidden;
+        }
+
+        /* Modal overlay for connection placement selection */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            color: #333;
+        }
+
+        .modal-header {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #007bff;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+        }
+
+        .modal-subheader {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .placement-option {
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background: white;
+        }
+
+        .placement-option:hover {
+            border-color: #007bff;
+            background-color: #f0f8ff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 123, 255, 0.2);
+        }
+
+        .placement-option-header {
+            margin-bottom: 10px;
+        }
+
+        .placement-level-name {
+            font-weight: bold;
+            font-size: 18px;
+            color: #333;
+        }
+
+        .placement-instance-highlight {
+            margin: 12px 0;
+            padding: 10px;
+            background: #f0f8ff;
+            border-left: 4px solid #007bff;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        .instance-count-badge {
+            display: inline-block;
+            background: #007bff;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 16px;
+            font-weight: bold;
+            font-size: 15px;
+            margin-left: 8px;
+        }
+
+        .placement-option-details {
+            font-size: 13px;
+            color: #666;
+            line-height: 1.6;
+            margin-top: 10px;
+        }
+
+        .modal-footer {
+            margin-top: 20px;
+            text-align: right;
+            border-top: 1px solid #dee2e6;
+            padding-top: 15px;
+        }
+
+        .modal-btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-left: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .modal-btn-primary {
+            background: #007bff;
+            color: white;
+        }
+
+        .modal-btn-primary:hover {
+            background: #0056b3;
+            transform: translateY(-1px);
+        }
+
+        .modal-btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .modal-btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        /* Physical layout modal form styling */
+        .physical-layout-form {
+            margin: 20px 0;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: bold;
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 5px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #dee2e6;
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.2s ease;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #007bff;
+        }
+
+        .form-textarea {
+            font-family: monospace;
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .form-group small {
+            display: block;
+            margin-top: 5px;
+            font-size: 12px;
+            color: #666;
+        }
+
+        .layout-info {
+            background: #f0f8ff;
+            border-left: 4px solid #007bff;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 15px;
+            font-size: 14px;
+        }
+
+        .layout-info strong {
+            color: #007bff;
+        }
+
+        /* Responsive design for smaller screens */
+        @media (max-width: 1200px) {
+            .sidebar {
+                width: 300px;
+                min-width: 250px;
+            }
+        }
+
+        @media (max-width: 900px) {
+            .sidebar {
+                width: 280px;
+                min-width: 220px;
+                padding: 15px;
+            }
+
+            .sidebar h3 {
+                font-size: 16px;
+            }
+
+            .upload-section {
+                padding: 15px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                min-width: unset;
+                height: 300px;
+                border-right: none;
+                border-bottom: 1px solid #dee2e6;
+            }
+
+            #cy {
+                height: calc(100vh - 360px);
+            }
+        }
+
+        /* Notification banner animation */
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(-20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+
+            to {
+                opacity: 0;
+                transform: translateX(-50%) translateY(-20px);
+            }
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+            }
+
+            to {
+                opacity: 0;
+            }
+        }
+    </style>

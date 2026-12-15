@@ -17,6 +17,7 @@ view, so the server builds the finished location graph instead:
 """
 
 import os
+import re
 import tempfile
 from typing import Any, Dict, List, Tuple
 
@@ -124,10 +125,31 @@ def build_location_view(cabling_textproto: str, deployment_textproto: str) -> Di
         raise DeploymentApplyError(str(e)) from e
 
     _attach_hierarchy(payload["elements"], node_info, viz.descriptor_connections)
+    _reject_markup(payload["elements"])
     payload["metadata"]["file_format"] = "hierarchical"
     payload["metadata"]["source"] = "cabling+deployment descriptors"
     payload["metadata"]["unknown_node_types"] = sorted(getattr(viz, "unknown_node_types", []) or [])
     return payload
+
+
+_MARKUP = re.compile(r"[<>]")
+
+
+def _reject_markup(elements: List[Dict[str, Any]]) -> None:
+    """The popups render descriptor strings (hostnames, template names) as HTML, so refuse markup characters."""
+    def walk(value: Any, where: str) -> None:
+        if isinstance(value, str):
+            if _MARKUP.search(value):
+                raise DeploymentApplyError(f"Descriptor value {value!r} ({where}) contains '<' or '>', which is not allowed.")
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, k)
+        elif isinstance(value, (list, tuple)):
+            for v in value:
+                walk(v, where)
+
+    for element in elements:
+        walk(element.get("data", {}), "data")
 
 
 def _port_name(port: Dict[str, Any]) -> str:

@@ -1591,7 +1591,10 @@ export class UIDisplayModule {
                     this.locationModule.calculateLayout();
 
                     // Assign consecutive host indices in import order, independently of layout.
-                    this.commonModule.recalculateHostIndices({ useAlphabeticalChildrenSort: false });
+                    // The read-only viewer keeps the descriptors' host_ids: they key edge ids and external link status.
+                    if (!window.CABLEGEN_READ_ONLY) {
+                        this.commonModule.recalculateHostIndices({ useAlphabeticalChildrenSort: false });
+                    }
 
                     // After calculateLayout creates the nodes, call resetLayout for final positioning and cleanup
                     // Use a timeout to ensure calculateLayout's async operations complete first

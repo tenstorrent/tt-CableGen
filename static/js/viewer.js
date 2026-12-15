@@ -1,0 +1,188 @@
+/**
+ * Read-only CableGen viewer: loads a cabling + deployment descriptor pair, renders the location view,
+ * and exposes hooks for an embedding page.
+ *
+ *   window.CableGenViewer.load({cabling, deployment})   render descriptors (textproto strings)
+ *   window.CableGenViewer.select(id) / clearSelection() / focus(id) / highlightGroup(hostId, level)
+ *
+ * Events (DOM CustomEvent on window, mirrored to the parent frame via postMessage when embedded):
+ *   cablegen:ready, cablegen:loaded, cablegen:error, cablegen:select, cablegen:deselect, cablegen:group
+ */
+
+import { initToolbar, refreshToolbar, setGroup } from './viewer-toolbar.js';
+
+const EMBEDDED = window.parent !== window;
+const statusEl = document.getElementById('viewerStatus');
+const embedStatusEl = document.getElementById('viewerEmbedStatus');
+
+function emit(type, detail = {}) {
+    window.dispatchEvent(new CustomEvent(type, { detail }));
+    if (EMBEDDED) {
+        // Targeting '*' is acceptable only for these non-sensitive notifications; inbound messages are checked below.
+        window.parent.postMessage({ type, ...detail }, '*');
+    }
+}
+
+function setStatus(text, isError = false) {
+    if (statusEl) {
+        statusEl.textContent = text;
+        statusEl.classList.toggle('error', isError);
+    }
+    if (embedStatusEl) {
+        embedStatusEl.textContent = isError ? text : '';
+        embedStatusEl.classList.toggle('error', isError);
+    }
+}
+
+function cy() {
+    return window.cy || null;
+}
+
+function describe(ele) {
+    const d = ele.data();
+    const kind = ele.isEdge() ? 'connection' : (d.type || 'node');
+    return { id: d.id, kind, type: d.type || null, hostIndex: d.host_index ?? null, hostname: d.hostname || null, source: d.source, target: d.target };
+}
+
+function wireSelectionEvents() {
+    const c = cy();
+    if (!c || c._viewerWired) {
+        return;
+    }
+    c._viewerWired = true;
+    c.autoungrabify(true); // viewing only: nothing can be dragged
+    c.on('select', (evt) => emit('cablegen:select', describe(evt.target)));
+    c.on('unselect', () => {
+        setTimeout(() => {
+            if (c.$(':selected').empty()) {
+                emit('cablegen:deselect');
+            }
+        }, 0);
+    });
+}
+
+async function load({ cabling, deployment }) {
+    setStatus('Rendering...');
+    let result;
+    try {
+        const response = await fetch('/api/render', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cabling_descriptor: cabling, deployment_descriptor: deployment }),
+        });
+        result = await response.json();
+    } catch (e) {
+        result = { success: false, error: `Request failed: ${e.message}` };
+    }
+    if (!result.success) {
+        setStatus(result.error, true);
+        emit('cablegen:error', { error: result.error });
+        return { ok: false, error: result.error };
+    }
+
+    window.initVisualization(result.data);
+    // initVisualization finishes asynchronously; wait for the graph, then lock it down.
+    const started = Date.now();
+    await new Promise((resolve) => {
+        const timer = setInterval(() => {
+            const c = cy();
+            if ((c && c.nodes('[type="shelf"]').length) || Date.now() - started > 5000) {
+                clearInterval(timer);
+                resolve();
+            }
+        }, 50);
+    });
+    wireSelectionEvents();
+    refreshToolbar();
+    const c = cy();
+    const summary = { hosts: c ? c.nodes('[type="shelf"]').length : 0, connections: c ? c.edges().length : 0 };
+    setStatus(`${summary.hosts} hosts, ${summary.connections} connections`);
+    emit('cablegen:loaded', summary);
+    return { ok: true, ...summary };
+}
+
+function select(id) {
+    const c = cy();
+    const ele = c && c.getElementById(id);
+    if (!ele || ele.empty()) {
+        return false;
+    }
+    c.elements().unselect();
+    ele.select();
+    // Same popup a click would open.
+    const position = ele.isEdge() ? ele.midpoint() : ele.position();
+    const rendered = { x: position.x * c.zoom() + c.pan().x, y: position.y * c.zoom() + c.pan().y };
+    if (ele.isEdge()) {
+        window.showConnectionInfo?.(ele, rendered);
+    } else {
+        window.showNodeInfo?.(ele, rendered);
+    }
+    return true;
+}
+
+function clearSelection() {
+    window.clearAllSelections?.();
+}
+
+function focus(id) {
+    const c = cy();
+    const ele = c && c.getElementById(id);
+    if (!ele || ele.empty()) {
+        return false;
+    }
+    c.animate({ fit: { eles: ele, padding: 120 }, duration: 250 });
+    return true;
+}
+
+initToolbar({ onGroup: (detail) => emit('cablegen:group', detail) });
+
+/** Highlight the hosts sharing `level` of hierarchy with host `hostId` (0 = just the host, 1 = its group, 2 = the group above...). */
+function highlightGroup(hostId, level = 1) {
+    return setGroup(hostId, level);
+}
+
+window.CableGenViewer = { load, select, clearSelection, focus, highlightGroup };
+
+// ----- standalone controls (hidden when embedded) -----
+const readFile = (input) => new Promise((resolve, reject) => {
+    const file = input.files && input.files[0];
+    if (!file) {
+        resolve(null);
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+});
+
+document.getElementById('viewerRenderBtn')?.addEventListener('click', async () => {
+    const cabling = await readFile(document.getElementById('viewerCablingFile'));
+    const deployment = await readFile(document.getElementById('viewerDeploymentFile'));
+    if (!cabling || !deployment) {
+        setStatus('Both descriptors are required.', true);
+        return;
+    }
+    await load({ cabling, deployment });
+});
+
+// ----- embedding: files arrive by value via postMessage -----
+window.addEventListener('message', (event) => {
+    if (event.source !== window.parent) {
+        return;
+    }
+    const msg = event.data || {};
+    if (msg.type === 'cablegen:load') {
+        load({ cabling: msg.cabling, deployment: msg.deployment });
+    } else if (msg.type === 'cablegen:select') {
+        select(msg.id);
+    } else if (msg.type === 'cablegen:highlightGroup') {
+        highlightGroup(msg.id, msg.level);
+    } else if (msg.type === 'cablegen:clearSelection') {
+        clearSelection();
+    } else if (msg.type === 'cablegen:focus') {
+        focus(msg.id);
+    }
+});
+
+emit('cablegen:ready');

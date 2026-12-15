@@ -630,6 +630,11 @@ document.addEventListener('keydown', function (event) {
         }
     }
 
+    // The read-only viewer has no editing shortcuts (delete, copy/paste, save).
+    if (window.CABLEGEN_READ_ONLY) {
+        return;
+    }
+
     // Backspace or Delete to delete selected connection or node (only in editing mode)
     if (event.key === 'Backspace' || event.key === 'Delete') {
         // Only delete if we're in editing mode and not typing in an input
