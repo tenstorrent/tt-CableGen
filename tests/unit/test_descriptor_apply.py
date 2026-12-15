@@ -74,6 +74,49 @@ class NodeTypeTests(unittest.TestCase):
         self.assertEqual(apply_deployment(self.typed("BH_GALAXY_REV_C"), self.deploy("")).updated_count, 1)
 
 
+class SharedHostTests(unittest.TestCase):
+    @staticmethod
+    def hosts(*entries):
+        return "\n".join(
+            f'hosts: {{ hall: "{h}" aisle: "{a}" rack: {r} shelf_u: {u} host: "{name}" }}'
+            for h, a, r, u, name in entries
+        )
+
+    def test_two_hosts_with_the_same_hostname_are_a_warning_in_the_editor(self):
+        data = graph(shelf(0), shelf(1))
+        report = apply_deployment(data, self.hosts(("H", "A", 1, 2, "same"), ("H", "A", 1, 4, "same")))
+        self.assertEqual(report.updated_count, 2)
+        self.assertEqual([(d["kind"], d["host_ids"]) for d in report.duplicates], [("hostname", [0, 1])])
+        self.assertIn("share the same hostname (same)", "\n".join(report.warnings))
+
+    def test_two_hosts_in_the_same_location_are_a_warning_in_the_editor(self):
+        data = graph(shelf(0), shelf(1))
+        report = apply_deployment(data, self.hosts(("H", "A", 1, 2, "a"), ("H", "A", 1, 2, "b")))
+        self.assertEqual([(d["kind"], d["value"]) for d in report.duplicates], [("location", "H/A/1/2")])
+
+    def test_strict_mode_rejects_duplicates_and_modifies_nothing(self):
+        data = graph(shelf(0), shelf(1))
+        with self.assertRaises(DeploymentApplyError) as ctx:
+            apply_deployment(data, self.hosts(("H", "A", 1, 2, "same"), ("H", "A", 1, 4, "same")), strict=True)
+        self.assertIn("share the same hostname", str(ctx.exception))
+        self.assertNotIn("hall", shelf_data(data, 0))
+
+    def test_hosts_the_shelves_do_not_use_are_not_compared(self):
+        data = graph(shelf(0))
+        report = apply_deployment(data, self.hosts(("H", "A", 1, 2, "a"), ("H", "A", 1, 2, "a")))
+        self.assertEqual(report.duplicates, [])
+
+    def test_markup_in_a_deployment_value_is_rejected(self):
+        for field_value in ('host: "<img src=x>"', 'hall: "<b>"'):
+            with self.subTest(field_value):
+                text = f'hosts: {{ aisle: "A" rack: 1 shelf_u: 2 {field_value} }}'
+                data = graph(shelf(0))
+                with self.assertRaises(DeploymentApplyError) as ctx:
+                    apply_deployment(data, text)
+                self.assertIn("'<' or '>'", str(ctx.exception))
+                self.assertNotIn("hall", shelf_data(data, 0))
+
+
 class ApplyTests(unittest.TestCase):
     def test_matched_pair_stamps_location_and_hostname(self):
         data = graph(shelf(0), shelf(1))

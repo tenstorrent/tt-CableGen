@@ -12,6 +12,7 @@ deployment protobuf is loaded lazily here and failures raise normal errors.
 
 import os
 import sys
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -30,6 +31,8 @@ class ApplyReport:
     mismatches: List[Dict[str, Any]] = field(default_factory=list)
     # shelf host_ids that have no entry in the deployment descriptor
     missing_host_ids: List[Any] = field(default_factory=list)
+    # {"kind": "hostname" | "location", "value", "host_ids"} for hosts that share a hostname or a location
+    duplicates: List[Dict[str, Any]] = field(default_factory=list)
     # hosts in the deployment descriptor / shelf nodes carrying a host id
     deployment_host_count: int = 0
     shelf_host_count: int = 0
@@ -42,6 +45,12 @@ class ApplyReport:
                 f"{len(self.missing_host_ids)} host_id(s) from visualization not found in "
                 f"deployment descriptor: {self.missing_host_ids[:5]}"
             )
+        for duplicate in self.duplicates[:3]:
+            warnings.append(
+                f"Hosts {duplicate['host_ids']} share the same {duplicate['kind']} ({duplicate['value']})"
+            )
+        if len(self.duplicates) > 3:
+            warnings.append(f"  ...and {len(self.duplicates) - 3} more shared hostnames or locations")
         if self.mismatches:
             warnings.append(
                 f"{len(self.mismatches)} hostname mismatches detected "
@@ -122,6 +131,40 @@ def _hardware_type(node_type: Optional[str]) -> str:
     return "BH_GALAXY_REV_AB" if t == "BH_GALAXY" else t
 
 
+_MARKUP = re.compile(r"[<>]")
+
+
+def _reject_markup(hosts: List[Dict[str, Any]]) -> None:
+    """Popups render hostnames and locations as HTML, so refuse markup characters in them."""
+    for host_id, host in enumerate(hosts):
+        for key in ("hostname", "hall", "aisle", "node_type"):
+            value = host.get(key)
+            if isinstance(value, str) and _MARKUP.search(value):
+                raise DeploymentApplyError(
+                    f"Deployment descriptor host {host_id}: {key} {value!r} contains '<' or '>', which is not allowed."
+                )
+
+
+def _find_duplicates(shelves: List[Dict[str, Any]], hosts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Hosts that would share a hostname or a hall/aisle/rack/shelf U, among the hosts the shelves map to."""
+    seen: Dict[Any, List[Any]] = {}
+    for shelf in shelves:
+        host_id = _shelf_host_id(shelf)
+        if not (isinstance(host_id, int) and 0 <= host_id < len(hosts)):
+            continue
+        host = hosts[host_id]
+        if host["hostname"]:
+            seen.setdefault(("hostname", host["hostname"]), []).append(host_id)
+        place = (host["hall"], host["aisle"], host["rack_num"], host["shelf_u"])
+        seen.setdefault(("location", place), []).append(host_id)
+    duplicates = []
+    for (kind, key), ids in seen.items():
+        if len(ids) > 1:
+            value = key if kind == "hostname" else "/".join(str(part) for part in key)
+            duplicates.append({"kind": kind, "value": value, "host_ids": sorted(ids)})
+    return sorted(duplicates, key=lambda d: d["host_ids"])
+
+
 def _check_node_types(shelves: List[Dict[str, Any]], hosts: List[Dict[str, Any]]) -> None:
     """Raise when a deployment host is different hardware than the shelf mapped to it."""
     bad = []
@@ -181,9 +224,16 @@ def apply_deployment(
             if _shelf_host_id(data) is not None:
                 report.shelf_host_count += 1
 
+    _reject_markup(hosts)
     _check_node_types(shelves, hosts)
+    report.duplicates = _find_duplicates(shelves, hosts)
 
     if strict:
+        if report.duplicates:
+            first = report.duplicates[0]
+            raise DeploymentApplyError(
+                f"Hosts {first['host_ids']} share the same {first['kind']} ({first['value']})."
+            )
         unmatched = sorted(
             {
                 h
