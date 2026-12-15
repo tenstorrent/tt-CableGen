@@ -15,28 +15,17 @@
  */
 
 // ===== Module Imports =====
-import { LAYOUT, ANIMATION, Z_INDEX, LIMITS, CYTOSCAPE_CONFIG, VISUAL, CONNECTION_COLORS, LAYOUT_CONSTANTS } from './config/constants.js';
-import {
-    initializeNodeConfigs as initNodeTypesConfig,
-    getNodeConfig,
-    isValidNodeType,
-    getAllNodeTypes,
-    getNodeDisplayName,
-    getNodeColor
-} from './config/node-types.js';
-import { API_ENDPOINTS, API_DEFAULTS, buildApiUrl, getStatusMessage } from './config/api.js';
+import { initializeNodeConfigs as initNodeTypesConfig } from './config/node-types.js';
 import { VisualizerState } from './state/visualizer-state.js';
 import { StateObserver } from './state/state-observer.js';
 import { NodeFactory } from './factories/node-factory.js';
-import { ConnectionFactory } from './factories/connection-factory.js';
 import { CommonModule } from './modules/common.js';
 import { LocationModule } from './modules/location.js';
 import { HierarchyModule } from './modules/hierarchy.js';
 import { ExportModule } from './modules/export.js';
 import { UIDisplayModule } from './modules/ui-display.js';
 import { FileManagementModule } from './modules/file-management.js';
-import { deleteMultipleSelected as deleteMultipleSelectedUtil, deleteConnectionFromAllTemplateInstances as deleteConnectionFromAllTemplateInstancesUtil } from './utils/node-management.js';
-import { verifyCytoscapeExtensions as verifyCytoscapeExtensionsUtil } from './utils/cytoscape-utils.js';
+import { deleteMultipleSelected as deleteMultipleSelectedUtil } from './utils/node-management.js';
 import { copySelection as copySelectionUtil, hasClipboard as hasClipboardUtil } from './utils/copy-paste.js';
 import { ApiClient } from './api/api-client.js';
 import { edgeIdFor } from './utils/edge-id.js';
@@ -60,7 +49,6 @@ state.ui = stateObserver.createProxy(state.ui, 'ui');
 
 // Initialize factories
 const nodeFactory = new NodeFactory(state);
-const connectionFactory = new ConnectionFactory(state);
 
 // Initialize common module
 const commonModule = new CommonModule(state, nodeFactory);
@@ -125,8 +113,6 @@ function setVisualizationMode(mode) {
 }
 function getVisualizationMode() { return state.mode; }
 function updateModeIndicator() { return uiDisplayModule.updateModeIndicator(); }
-function extractGraphTemplates(data) { return uiDisplayModule.extractGraphTemplates(data); }
-function populateGraphTemplateDropdown() { return uiDisplayModule.populateGraphTemplateDropdown(); }
 function toggleVisualizationMode() {
     return uiDisplayModule.toggleVisualizationMode();
 }
@@ -136,17 +122,14 @@ function location_switchMode() {
 function hierarchy_switchMode() {
     return hierarchyModule.switchMode();
 }
-function organizeInGrid() {
-    return locationModule.organizeInGrid();
-}
 
-let NODE_CONFIGS = {};
 function initializeNodeConfigs() {
-    NODE_CONFIGS = (window.SERVER_NODE_CONFIGS && Object.keys(window.SERVER_NODE_CONFIGS).length > 0)
-        ? initNodeTypesConfig(window.SERVER_NODE_CONFIGS) : initNodeTypesConfig();
+    if (window.SERVER_NODE_CONFIGS && Object.keys(window.SERVER_NODE_CONFIGS).length > 0) {
+        initNodeTypesConfig(window.SERVER_NODE_CONFIGS);
+    } else {
+        initNodeTypesConfig();
+    }
 }
-function getNextConnectionNumber() { return commonModule.getNextConnectionNumber(); }
-function getEthChannelMapping(nodeType, portNumber) { return commonModule.getEthChannelMapping(nodeType, portNumber); }
 function updateDeleteButtonState() { return uiDisplayModule.updateDeleteButtonState(); }
 function updateDeleteNodeButtonState() { return uiDisplayModule.updateDeleteButtonState(); }
 function copySelection() {
@@ -204,75 +187,7 @@ function pasteSelection() {
     showPasteDestinationModal();
 }
 
-function formatRackNum(rackNum) {
-    return locationModule.formatRackNum(rackNum);
-}
-function formatShelfU(shelfU) {
-    return locationModule.formatShelfU(shelfU);
-}
-function location_buildLabel(hall, aisle, rackNum, shelfU = null) {
-    return locationModule.buildLabel(hall, aisle, rackNum, shelfU);
-}
 
-/**
- * LOCATION MODE: Get location data from a node or its parent hierarchy.
- * Includes host_index/host_id for bi-directional association with racking info.
- * @param {Object} node - Cytoscape node
- * @returns {Object} Location data {hall, aisle, rack_num, shelf_u, hostname, host_index?, host_id?}
- */
-function location_getNodeData(node) {
-    const data = node.data();
-
-    // If node has all location data, return it (include host_index/host_id when present)
-    if (data.hall && data.aisle && data.rack_num !== undefined) {
-        const out = {
-            hall: data.hall,
-            aisle: data.aisle,
-            rack_num: data.rack_num,
-            shelf_u: data.shelf_u,
-            hostname: data.hostname || ''
-        };
-        if (data.host_index !== undefined && data.host_index !== null) out.host_index = data.host_index;
-        if (data.host_id !== undefined && data.host_id !== null) out.host_id = data.host_id;
-        return out;
-    }
-
-    // Try to get from parent hierarchy (for tray/port nodes)
-    if (data.type === 'port' || data.type === 'tray') {
-        const parentNode = node.parent();
-        if (parentNode && parentNode.length > 0) {
-            if (data.type === 'port') {
-                // Port: go up to tray, then shelf
-                const shelfNode = parentNode.parent();
-                if (shelfNode && shelfNode.length > 0) {
-                    return location_getNodeData(shelfNode);
-                }
-            } else {
-                // Tray: go up to shelf
-                return location_getNodeData(parentNode);
-            }
-        }
-    }
-
-    // Return whatever we have (include host_index/host_id when present)
-    const out = {
-        hall: data.hall || '',
-        aisle: data.aisle || '',
-        rack_num: data.rack_num,
-        shelf_u: data.shelf_u,
-        hostname: data.hostname || ''
-    };
-    if (data.host_index !== undefined && data.host_index !== null) out.host_index = data.host_index;
-    if (data.host_id !== undefined && data.host_id !== null) out.host_id = data.host_id;
-    return out;
-}
-
-function getNodeDisplayLabel(nodeData) {
-    return commonModule.getNodeDisplayLabel(nodeData, locationModule);
-}
-function hierarchy_getPath(node) {
-    return hierarchyModule.getPath(node);
-}
 function handlePortClickEditMode(node, evt) {
     return commonModule.handlePortClickEditMode(node, evt, hierarchyModule);
 }
@@ -293,82 +208,22 @@ function getHostIndexByLocation(location) {
 function getHostIndexByHostname(hostname) {
     return locationModule.getHostIndexByHostname(hostname);
 }
-function updateTemplateWithNewChild(parentTemplateName, childTemplateName, childLabel) {
-    return hierarchyModule.updateTemplateWithNewChild(parentTemplateName, childTemplateName, childLabel);
-}
-function recalculateHostIndicesForTemplates() {
-    return hierarchyModule.recalculateHostIndicesForTemplates();
-}
-function deleteChildGraphFromAllTemplateInstances(childName, parentTemplateName, childTemplateName) {
-    return hierarchyModule.deleteChildGraphFromAllTemplateInstances(childName, parentTemplateName, childTemplateName);
-}
-function deleteChildNodeFromAllTemplateInstances(childName, parentTemplateName, childType) {
-    return hierarchyModule.deleteChildNodeFromAllTemplateInstances(childName, parentTemplateName, childType);
-}
-function findCommonAncestorGraph(node1, node2) {
-    return hierarchyModule.findCommonAncestor(node1, node2);
-}
-function enumerateValidParentTemplates(node) {
-    return hierarchyModule.enumerateValidParentTemplates(node);
-}
-function enumeratePlacementLevels(sourcePort, targetPort) {
-    return hierarchyModule.enumeratePlacementLevels(sourcePort, targetPort);
-}
-function isPlacementLevelAvailable(sourcePort, targetPort, placementGraphNode, placementTemplateName, sourceShelf, targetShelf) {
-    return hierarchyModule.isPlacementLevelAvailable(sourcePort, targetPort, placementGraphNode, placementTemplateName, sourceShelf, targetShelf);
-}
-function calculateDuplicationCount(graphNode, sourceShelf, targetShelf) {
-    return hierarchyModule.calculateDuplicationCount(graphNode, sourceShelf, targetShelf);
-}
 function deleteMultipleSelected() {
     return deleteMultipleSelectedUtil(state, hierarchyModule, commonModule);
 }
 function deleteSelectedElement() { return deleteMultipleSelected(); }
-function updatePortConnectionStatus() { return commonModule.updatePortConnectionStatus(); }
-function createConnection(sourceId, targetId) {
-    return commonModule.createConnection(sourceId, targetId, hierarchyModule);
-}
-function showConnectionPlacementModal(sourceNode, targetNode, placementLevels) {
-    return hierarchyModule.showConnectionPlacementModal(sourceNode, targetNode, placementLevels);
-}
-function handleConnectionPlacementModalClick(event) {
-    return hierarchyModule.handleConnectionPlacementModalClick(event);
-}
-function selectConnectionPlacementLevel(sourceNode, targetNode, selectedLevel) {
-    return hierarchyModule.selectConnectionPlacementLevel(sourceNode, targetNode, selectedLevel);
-}
 function cancelConnectionPlacement() {
     return hierarchyModule.cancelConnectionPlacement();
 }
 
 
 
-function showPhysicalLayoutModal() { return uiDisplayModule.showPhysicalLayoutModal(); }
-function handlePhysicalLayoutModalClick(event) { return uiDisplayModule.handlePhysicalLayoutModalClick(event); }
 function cancelPhysicalLayoutModal() { return uiDisplayModule.cancelPhysicalLayoutModal(); }
-function parseList(text) { return uiDisplayModule.parseList(text); }
-function parseRange(rangeStr) { return uiDisplayModule.parseRange(rangeStr); }
-function parseFlexibleInput(input) { return uiDisplayModule.parseFlexibleInput(input); }
-function parseHallNames() { return uiDisplayModule.parseHallNames(); }
-function parseAisleNames() { return uiDisplayModule.parseAisleNames(); }
-function parseRackNumbers() { return uiDisplayModule.parseRackNumbers(); }
-function parseShelfUnitNumbers() { return uiDisplayModule.parseShelfUnitNumbers(); }
-function updateTotalCapacity() { return uiDisplayModule.updateTotalCapacity(); }
 function applyPhysicalLayout() { return uiDisplayModule.applyPhysicalLayout(); }
 function showPasteDestinationModal() { return uiDisplayModule.showPasteDestinationModal(); }
-function cancelPasteDestinationModal() { return uiDisplayModule.cancelPasteDestinationModal(); }
-function applyPasteDestination() { return uiDisplayModule.applyPasteDestination(); }
 
 
 
-function createConnectionAtLevel(sourceNode, targetNode, selectedLevel) {
-    return commonModule.createConnectionAtLevel(sourceNode, targetNode, selectedLevel, hierarchyModule);
-}
-function createSingleConnection(sourceNode, targetNode, template_name, depth) { return commonModule.createSingleConnection(sourceNode, targetNode, template_name, depth); }
-function createConnectionInAllTemplateInstances(sourceNode, targetNode, template_name, depth) {
-    return hierarchyModule.createConnectionInAllTemplateInstances(sourceNode, targetNode, template_name, depth);
-}
-function updateAddNodeButtonState() { return uiDisplayModule.updateAddNodeButtonState(); }
 function createEmptyVisualization() { return uiDisplayModule.createEmptyVisualization(); }
 function resetLayout() { return uiDisplayModule.resetLayout(); }
 function saveDefaultLayout() { return uiDisplayModule.saveDefaultLayout(); }
@@ -487,9 +342,6 @@ function updateNodeVariationOptions() {
         noneRadio.checked = true;
     }
 }
-function templateContainsTemplate(parentTemplateName, childTemplateName) {
-    return hierarchyModule.templateContainsTemplate(parentTemplateName, childTemplateName);
-}
 function addNewGraph() {
     const graphTemplateSelect = document.getElementById('graphTemplateSelect');
     hierarchyModule.addGraph(graphTemplateSelect);
@@ -498,7 +350,6 @@ function createNewTemplate() {
     return hierarchyModule.createNewTemplate();
 }
 function toggleEdgeHandles() { return uiDisplayModule.toggleEdgeHandles(); }
-function updatePortEditingHighlight() { return commonModule.updatePortEditingHighlight(); }
 function setupFileUploadDragAndDrop() {
     return fileManagementModule.setupDragAndDrop();
 }
@@ -508,18 +359,9 @@ function uploadFile() {
 
 function showNotificationBanner(message, type = 'success') { return notificationManager.show(message, type); }
 function hideNotificationBanner() { return notificationManager.hide(); }
-function showError(message) { return notificationManager.error(message); }
-function showSuccess(message) { return notificationManager.success(message); }
-function showWarning(message) { return notificationManager.warning(message); }
-function hideMessages() { return notificationManager.hide(); }
 function updateConnectionLegend(data) { return uiDisplayModule.updateConnectionLegend(data); }
-function updateAllEdgeColorsToTemplateColors() { return uiDisplayModule.updateAllEdgeColorsToTemplateColors(); }
 function initVisualization(data) { return uiDisplayModule.initVisualization(data); }
 function forceApplyCurveStyles() { return commonModule.forceApplyCurveStyles(); }
-function checkSameShelf(sourceId, targetId) { return commonModule.checkSameShelf(sourceId, targetId); }
-function getParentAtLevel(node, level) { return commonModule.getParentAtLevel(node, level); }
-function getCytoscapeStyles() { return commonModule.getCytoscapeStyles(); }
-function addCytoscapeEventHandlers() { return commonModule.addCytoscapeEventHandlers(); }
 function addConnectionTypeEventHandlers() {
     locationModule.addConnectionTypeEventHandlers();
     commonModule.addNodeFilterHandler();
@@ -527,9 +369,6 @@ function addConnectionTypeEventHandlers() {
     hierarchyModule.addTemplateFilterHandler();
 }
 function applyConnectionTypeFilter() { return commonModule.applyConnectionTypeFilter(); }
-function getParentShelfNode(node) { return commonModule.getParentShelfNode(node); }
-function extractShelfIdFromNodeId(nodeId) { return commonModule.extractShelfIdFromNodeId(nodeId); }
-function getOriginalEdgeEndpoints(edge) { return commonModule.getOriginalEdgeEndpoints(edge); }
 function applyNodeFilter() { return commonModule.applyNodeFilter(); }
 function populateNodeFilterDropdown() {
     return commonModule.populateNodeFilterDropdown(locationModule);
@@ -540,14 +379,12 @@ function populateTemplateFilterDropdown() {
     }
 }
 function showNodeInfo(node, position) { return commonModule.showNodeInfo(node, position); }
-function hideNodeInfo() { return commonModule.hideNodeInfo(); }
 function showConnectionInfo(edge, position) {
     return commonModule.showConnectionInfo(edge, position);
 }
 function enableShelfEditing(node, position) {
     return commonModule.enableShelfEditing(node, position);
 }
-function updateNodeAndDescendants(node, property, value) { return commonModule.updateNodeAndDescendants(node, property, value); }
 
 // Window function assignments (backward compatibility for HTML inline scripts)
 window.saveShelfEdit = (nodeId) => {
@@ -586,12 +423,6 @@ window.executeMoveToTemplate = (nodeId) => {
 
 function enableGraphTemplateEditing(node, position) {
     return hierarchyModule.enableGraphTemplateEditing(node, position);
-}
-function populateMoveTargetTemplates(node) {
-    return hierarchyModule.populateMoveTargetTemplates(node);
-}
-function validateHostnames() {
-    return exportModule.validateHostnames();
 }
 function exportCablingDescriptor() {
     return exportModule.exportCablingDescriptor();
@@ -709,7 +540,6 @@ document.addEventListener('keydown', function (event) {
 
 function expandOneLevel() { if (state && state.commonModule && state.commonModule.expandCollapse) state.commonModule.expandCollapse.expandOneLevel(); }
 function collapseOneLevel() { if (state && state.commonModule && state.commonModule.expandCollapse) state.commonModule.expandCollapse.collapseOneLevel(); }
-function updateExpandCollapseButtons() { return uiDisplayModule.updateExpandCollapseButtons(); }
 function toggleNodeCollapse(node) { console.log('toggleNodeCollapse: TODO - implement from scratch', node ? node.id() : 'no node'); }
 
 // Initialize node configurations when the page loads
