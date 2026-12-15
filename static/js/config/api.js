@@ -14,6 +14,7 @@ export const API_ENDPOINTS = {
 
     // External file loading
     LOAD_EXTERNAL_FILE: '/load_external_file',
+    LOAD_EXTERNAL_DESCRIPTORS: '/load_external_descriptors',
     
     // Export operations
     EXPORT_CABLING_DESCRIPTOR: '/export_cabling_descriptor',

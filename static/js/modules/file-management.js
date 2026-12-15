@@ -707,13 +707,111 @@ export class FileManagementModule {
     }
 
     /**
+     * Load a cabling descriptor and a deployment descriptor from URLs and open the location view
+     * (the cabling descriptor gives the hosts, the deployment descriptor where they are).
+     * @param {string} cablingUrl
+     * @param {string} deploymentUrl
+     * @returns {Promise<void>}
+     */
+    async loadExternalDescriptors(cablingUrl, deploymentUrl) {
+        this.state.data.currentData = null;
+        this.state.editing.selectedConnection = null;
+        this.state.editing.isEdgeCreationMode = false;
+
+        const loadingTopology = document.getElementById('loadingTopology');
+        if (loadingTopology) loadingTopology.style.display = 'block';
+        this.notificationManager.hide();
+        this.notificationManager.info('Loading cabling and deployment descriptors...');
+
+        try {
+            const result = await this.apiClient.loadExternalDescriptors(cablingUrl, deploymentUrl);
+            if (!result.success) {
+                this.notificationManager.error(`Error: ${result.error || 'Unknown error occurred'}`);
+                return;
+            }
+            this.state.data.currentData = result.data;
+
+            const initSection = document.getElementById('initializationSection');
+            if (initSection) initSection.style.display = 'none';
+            const controlSections = document.getElementById('controlSections');
+            if (controlSections) controlSections.style.display = 'block';
+            this.removeGlobalDragAndDrop();
+
+            window.initVisualization?.(result.data);
+            window.updateConnectionLegend?.(result.data);
+            window.updateAddNodeButtonState?.();
+
+            // initVisualization finishes asynchronously: wait for the graph, then show it by location.
+            const started = Date.now();
+            while (Date.now() - started < 15000) {
+                const cy = window.cy;
+                if (cy && typeof cy.nodes === 'function' && cy.nodes('[type="shelf"]').length > 0) {
+                    break;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+            this.state.data.deploymentDescriptorApplied = true;
+            this.state.data.hierarchyStructureChanged = false;
+            try {
+                sessionStorage.setItem('physicalLayoutAssigned', 'true');
+            } catch (e) {
+                // Ignore errors
+            }
+            window.setVisualizationMode?.('location');
+            window.location_switchMode?.();
+            window.updateModeIndicator?.();
+
+            let message = result.message || 'Descriptors loaded successfully!';
+            if (result.unknown_types && result.unknown_types.length > 0) {
+                message += `<br><strong>⚠️ Warning:</strong> Unknown node types detected and auto-configured: ${result.unknown_types.map((t) => t.toUpperCase()).join(', ')}`;
+            }
+            this.notificationManager.success(message);
+            document.title = 'Network Cabling Visualizer - external descriptors';
+        } catch (err) {
+            this.notificationManager.error(`Failed to load descriptors: ${err.message}`);
+            console.error('Load external descriptors error:', err);
+        } finally {
+            if (loadingTopology) loadingTopology.style.display = 'none';
+        }
+    }
+
+    /**
      * Check URL parameters and auto-load file if present
-     * Looks for ?file=<url> or ?url=<url> parameters
+     * Looks for ?file=<url> or ?url=<url> (one file), or ?cabling=<url>&deployment=<url> (a descriptor pair)
      * @returns {Promise<void>}
      */
     async checkAndLoadUrlParameter() {
         const urlParams = new URLSearchParams(window.location.search);
+        const cablingUrl = urlParams.get('cabling');
+        const deploymentUrl = urlParams.get('deployment');
         const fileUrl = urlParams.get('file') || urlParams.get('url');
+
+        // ?cabling=<url>&deployment=<url>: both descriptors, opened in the location view
+        if (cablingUrl || deploymentUrl) {
+            if (!cablingUrl || !deploymentUrl) {
+                this.notificationManager.error('Both ?cabling=<url> and ?deployment=<url> are needed to load a descriptor pair.');
+                return;
+            }
+            try {
+                for (const value of [cablingUrl, deploymentUrl]) {
+                    const parsed = new URL(value);
+                    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                        throw new Error(`Unsupported URL protocol: ${value}`);
+                    }
+                }
+            } catch (e) {
+                console.error('Invalid URL in parameter:', e);
+                this.notificationManager.error(`Invalid URL in parameter: ${e.message}`);
+                return;
+            }
+            try {
+                sessionStorage.removeItem('preserved_url_params');
+            } catch (e) {
+                // Ignore errors
+            }
+            await this.loadExternalDescriptors(cablingUrl, deploymentUrl);
+            return;
+        }
 
         if (fileUrl) {
             // Clear preserved URL params from sessionStorage since we're loading the file

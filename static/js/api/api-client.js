@@ -208,6 +208,21 @@ export class ApiClient {
     }
 
     /**
+     * Load a cabling descriptor and a deployment descriptor from URLs, combined server-side
+     * @param {string} cablingUrl - URL of the cabling descriptor
+     * @param {string} deploymentUrl - URL of the deployment descriptor
+     * @returns {Promise<Object>} Visualization data with the deployment locations applied
+     */
+    async loadExternalDescriptors(cablingUrl, deploymentUrl) {
+        const params = new URLSearchParams({ cabling: cablingUrl, deployment: deploymentUrl });
+        const response = await this.request(`${API_ENDPOINTS.LOAD_EXTERNAL_DESCRIPTORS}?${params.toString()}`, {
+            method: 'GET'
+        });
+
+        return response.data;
+    }
+
+    /**
      * Export cabling descriptor
      * @param {Object} cytoscapeData - Cytoscape visualization data
      * @returns {Promise<string>} Textproto content

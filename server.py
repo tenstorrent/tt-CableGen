@@ -44,6 +44,9 @@ except ImportError as e:
     EXPORT_AVAILABLE = False
 
 app = Flask(__name__)
+# Werkzeug caps a form field at 500 KB, but the visualization graph travels as one form field
+# (apply_deployment_descriptor and friends), so a supercluster-sized graph got 413 Request Entity Too Large.
+app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024 * 1024
 # No CORS needed since we're serving everything from the same origin
 
 def build_module_manifest():
@@ -193,6 +196,92 @@ def extract_filename_from_url(url):
     return filename
 
 
+class ExternalFetchError(Exception):
+    """A URL argument could not be fetched; `status` is the HTTP status the route answers with."""
+
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def _fetch_external(file_url, filename=None):
+    """Fetch a .csv/.textproto file from an http(s) URL. Returns (content, filename, normalized_url)."""
+    # Validate URL scheme
+    parsed = urlparse(file_url)
+    if parsed.scheme not in ['http', 'https']:
+        raise ExternalFetchError("URL must use http or https protocol", 400)
+
+    # Normalize GitHub URLs
+    normalized_url = normalize_github_url(file_url)
+
+    # Extract filename
+    filename = filename or extract_filename_from_url(normalized_url)
+
+    # Validate file extension
+    if not (filename.lower().endswith(".csv") or filename.lower().endswith(".textproto")):
+        raise ExternalFetchError("File must be a CSV or textproto file", 400)
+
+    try:
+        import requests
+    except ImportError:
+        raise ExternalFetchError("requests library not available. Please install: pip install requests", 500)
+
+    try:
+        # Fetch with timeout and follow redirects
+        response = requests.get(
+            normalized_url,
+            timeout=30,
+            allow_redirects=True,
+            headers={'User-Agent': 'TT-CableGen/1.0'}  # Some servers require User-Agent
+        )
+        response.raise_for_status()
+
+        # GitHub might return HTML for some URLs, try to detect
+        content_type = response.headers.get('Content-Type', '').lower()
+        if 'html' in content_type and 'github.com' in normalized_url:
+            if '<!DOCTYPE html>' in response.text[:200] or '<html' in response.text[:200]:
+                raise ExternalFetchError(
+                    "URL returned HTML instead of file content. Make sure you're using a raw file URL "
+                    "(raw.githubusercontent.com) or the file is publicly accessible.", 400)
+        return response.content, filename, normalized_url
+    except requests.exceptions.Timeout:
+        raise ExternalFetchError("Request timed out. The file may be too large or the server is slow.", 500)
+    except requests.exceptions.RequestException as e:
+        raise ExternalFetchError(f"Failed to fetch file: {str(e)}", 500)
+
+
+def _parse_cabling_descriptor_file(visualizer, tmp_file_path):
+    """Parse a cabling descriptor into `visualizer` and set its node configuration.
+
+    Returns the node count. Raises ValueError with the message to show the user.
+    """
+    visualizer.file_format = "descriptor"
+    try:
+        if not visualizer.parse_cabling_descriptor(tmp_file_path):
+            raise ValueError("Failed to parse cabling descriptor")
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError(f"Error parsing cabling descriptor: {str(e)}")
+
+    # Get node types from hierarchy and initialize configs
+    if visualizer.graph_hierarchy:
+        node_types = set(node['node_type'] for node in visualizer.graph_hierarchy)
+
+        if node_types:
+            first_node_type = list(node_types)[0]
+            config = visualizer._node_descriptor_to_config(first_node_type)
+            visualizer.shelf_unit_type = visualizer._node_descriptor_to_shelf_type(first_node_type)
+            visualizer.current_config = config
+        else:
+            visualizer.shelf_unit_type = "wh_galaxy"
+            visualizer.current_config = visualizer.shelf_unit_configs["wh_galaxy"]
+
+        visualizer.set_shelf_unit_type(visualizer.shelf_unit_type)
+        return len(visualizer.descriptor_connections) if visualizer.descriptor_connections else 0
+    return 0
+
+
 @app.route("/load_external_file", methods=["GET"])
 def load_external_file():
     """Load file from external URL (GitHub, etc.) and process it
@@ -207,57 +296,14 @@ def load_external_file():
         file_url = request.args.get('url')
         if not file_url:
             return jsonify({"success": False, "error": "No URL provided. Use ?url=<file_url>"}), 400
-        
-        # Validate URL scheme
+
+        try:
+            file_content, filename, normalized_url = _fetch_external(file_url, request.args.get('filename'))
+        except ExternalFetchError as e:
+            return jsonify({"success": False, "error": str(e)}), e.status
         parsed = urlparse(file_url)
-        if parsed.scheme not in ['http', 'https']:
-            return jsonify({"success": False, "error": "URL must use http or https protocol"}), 400
-        
-        # Normalize GitHub URLs
-        normalized_url = normalize_github_url(file_url)
-        
-        # Extract filename
-        filename = request.args.get('filename') or extract_filename_from_url(normalized_url)
-        
-        # Validate file extension
-        if not (filename.lower().endswith(".csv") or filename.lower().endswith(".textproto")):
-            return jsonify({"success": False, "error": "File must be a CSV or textproto file"}), 400
-        
         is_textproto = filename.lower().endswith(".textproto")
-        
-        # Fetch file from external URL
-        try:
-            import requests
-        except ImportError:
-            return jsonify({"success": False, "error": "requests library not available. Please install: pip install requests"}), 500
-        
-        try:
-            # Fetch with timeout and follow redirects
-            response = requests.get(
-                normalized_url,
-                timeout=30,
-                allow_redirects=True,
-                headers={'User-Agent': 'TT-CableGen/1.0'}  # Some servers require User-Agent
-            )
-            response.raise_for_status()
-            
-            # Check content type if available
-            content_type = response.headers.get('Content-Type', '').lower()
-            if 'html' in content_type and 'github.com' in normalized_url:
-                # GitHub might return HTML for some URLs, try to detect
-                if '<!DOCTYPE html>' in response.text[:200] or '<html' in response.text[:200]:
-                    return jsonify({
-                        "success": False,
-                        "error": "URL returned HTML instead of file content. Make sure you're using a raw file URL (raw.githubusercontent.com) or the file is publicly accessible."
-                    }), 400
-            
-            file_content = response.content
-            
-        except requests.exceptions.Timeout:
-            return jsonify({"success": False, "error": "Request timed out. The file may be too large or the server is slow."}), 500
-        except requests.exceptions.RequestException as e:
-            return jsonify({"success": False, "error": f"Failed to fetch file: {str(e)}"}), 500
-        
+
         # Save to temporary file
         prefix = f"cablegen_{int(time.time())}_{threading.get_ident()}_"
         suffix = ".textproto" if is_textproto else ".csv"
@@ -271,33 +317,10 @@ def load_external_file():
             
             if is_textproto:
                 # Parse cabling descriptor textproto
-                visualizer.file_format = "descriptor"
-                
                 try:
-                    if not visualizer.parse_cabling_descriptor(tmp_file_path):
-                        return jsonify({"success": False, "error": "Failed to parse cabling descriptor"})
+                    connection_count = _parse_cabling_descriptor_file(visualizer, tmp_file_path)
                 except ValueError as e:
                     return jsonify({"success": False, "error": str(e)})
-                except Exception as e:
-                    return jsonify({"success": False, "error": f"Error parsing cabling descriptor: {str(e)}"})
-                
-                # Get node types from hierarchy and initialize configs
-                if visualizer.graph_hierarchy:
-                    node_types = set(node['node_type'] for node in visualizer.graph_hierarchy)
-                    
-                    if node_types:
-                        first_node_type = list(node_types)[0]
-                        config = visualizer._node_descriptor_to_config(first_node_type)
-                        visualizer.shelf_unit_type = visualizer._node_descriptor_to_shelf_type(first_node_type)
-                        visualizer.current_config = config
-                    else:
-                        visualizer.shelf_unit_type = "wh_galaxy"
-                        visualizer.current_config = visualizer.shelf_unit_configs["wh_galaxy"]
-                    
-                    visualizer.set_shelf_unit_type(visualizer.shelf_unit_type)
-                    connection_count = len(visualizer.descriptor_connections) if visualizer.descriptor_connections else 0
-                else:
-                    connection_count = 0
             else:
                 # Parse CSV file
                 connections = visualizer.parse_csv(tmp_file_path)
@@ -624,6 +647,74 @@ def export_deployment_descriptor():
 
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/load_external_descriptors", methods=["GET"])
+def load_external_descriptors():
+    """Load a cabling descriptor and a deployment descriptor from URLs and combine them.
+
+    Query parameters:
+    - cabling: URL of the cabling descriptor (.textproto, required)
+    - deployment: URL of the deployment descriptor (.textproto, required)
+
+    Returns the visualization data of the cabling descriptor with the deployment descriptor's
+    locations applied (host_id N of the cabling descriptor is hosts[N] of the deployment one),
+    in the shape of /apply_deployment_descriptor.
+    """
+    cabling_url = request.args.get("cabling")
+    deployment_url = request.args.get("deployment")
+    if not cabling_url or not deployment_url:
+        return jsonify({"success": False, "error": "Both cabling and deployment URLs are required. Use ?cabling=<url>&deployment=<url>"}), 400
+
+    try:
+        fetched = {}
+        for label, url in (("cabling", cabling_url), ("deployment", deployment_url)):
+            try:
+                content, filename, _ = _fetch_external(url)
+            except ExternalFetchError as e:
+                return jsonify({"success": False, "error": f"{label.capitalize()} descriptor: {e}"}), e.status
+            if not filename.lower().endswith(".textproto"):
+                return jsonify({"success": False, "error": f"{label.capitalize()} descriptor must be a .textproto file"}), 400
+            fetched[label] = (content, filename)
+
+        prefix = f"cablegen_{int(time.time())}_{threading.get_ident()}_"
+        with tempfile.NamedTemporaryFile(mode="w+b", suffix=".textproto", delete=False, prefix=prefix) as tmp_file:
+            tmp_file.write(fetched["cabling"][0])
+            tmp_file_path = tmp_file.name
+        try:
+            visualizer = NetworkCablingCytoscapeVisualizer()
+            try:
+                node_count = _parse_cabling_descriptor_file(visualizer, tmp_file_path)
+            except ValueError as e:
+                return jsonify({"success": False, "error": str(e)})
+            visualization_data = visualizer.generate_visualization_data()
+            visualization_data["metadata"]["connection_count"] = node_count
+            unknown_types = visualizer.get_unknown_node_types()
+            if unknown_types:
+                visualization_data["metadata"]["unknown_node_types"] = unknown_types
+        finally:
+            try:
+                os.unlink(tmp_file_path)
+            except OSError:
+                pass
+
+        try:
+            report = apply_deployment(visualization_data, fetched["deployment"][0].decode("utf-8"))
+        except (DeploymentApplyError, UnicodeDecodeError) as e:
+            return jsonify({"success": False, "error": f"Error applying deployment descriptor: {e}"}), 500
+
+        return jsonify({
+            "success": True,
+            "data": visualization_data,
+            "message": f"Loaded {fetched['cabling'][1]} and {fetched['deployment'][1]}. {report.message()}",
+            "unknown_types": unknown_types,
+            "updated_count": report.updated_count,
+            "mismatches": report.mismatches,
+            "missing_host_ids": report.missing_host_ids,
+        })
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "error": f"Error loading external descriptors: {str(e)}"}), 500
 
 
 @app.route("/apply_deployment_descriptor", methods=["POST"])
