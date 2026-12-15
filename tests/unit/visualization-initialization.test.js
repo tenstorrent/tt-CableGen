@@ -83,7 +83,8 @@ describe('shared visualization initialization', () => {
         jest.runOnlyPendingTimers();
         expect(location.rebuildLocationViewFromCurrentGraph).not.toHaveBeenCalled();
         expect(location.calculateLayout).toHaveBeenCalledTimes(1);
-        expect(common.recalculateHostIndices).not.toHaveBeenCalled();
+        // Location entry generates its own host ids.
+        expect(common.recalculateHostIndices).toHaveBeenCalledTimes(1);
     });
     const hierarchyInput = id => ({ elements: [{ data: { id, type: 'graph', label: id } }] });
     test('a rapid reimport replaces pending initialization work', () => {

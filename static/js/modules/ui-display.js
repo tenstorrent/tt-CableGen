@@ -1589,6 +1589,12 @@ export class UIDisplayModule {
                     // calculateLayout() creates the hall/aisle nodes, resetLayout() does final positioning and cleanup
                     this.locationModule.calculateLayout();
 
+                    // Location entry generates its own host ids: consecutive, in import order, independently of layout.
+                    // The read-only viewer keeps the descriptors' host_ids: they key edge ids and external link status.
+                    if (!window.CABLEGEN_READ_ONLY) {
+                        this.commonModule.recalculateHostIndices({ useAlphabeticalChildrenSort: false });
+                    }
+
                     // After calculateLayout creates the nodes, call resetLayout for final positioning and cleanup
                     // Use a timeout to ensure calculateLayout's async operations complete first
                     this._scheduleInitializationTask(() => {
