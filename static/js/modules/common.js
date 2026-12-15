@@ -2247,6 +2247,12 @@ export class CommonModule {
      * @param {Object} node - Cytoscape shelf node
      * @returns {string} Formatted location path or empty string if no location data
      */
+    /** Rack and shelf U as two digits ("2" and "02" are the same position), so every popup prints them alike. */
+    formatTwoDigits(value) {
+        const text = String(value);
+        return /^\d+$/.test(text) ? text.padStart(2, '0') : text;
+    }
+
     buildLocationPath(node) {
         if (!node || !node.length) {
             return '';
@@ -2289,12 +2295,12 @@ export class CommonModule {
 
         // Rack number (if available)
         if (rackNum !== undefined && rackNum !== null && rackNum !== '') {
-            pathParts.push(`Rack ${rackNum}`);
+            pathParts.push(`Rack ${this.formatTwoDigits(rackNum)}`);
         }
 
         // Shelf unit number (if available)
         if (shelfU !== undefined && shelfU !== null && shelfU !== '') {
-            pathParts.push(`Shelf ${shelfU}`);
+            pathParts.push(`Shelf ${this.formatTwoDigits(shelfU)}`);
         }
 
         // Join with " > " separator
@@ -2434,8 +2440,8 @@ export class CommonModule {
                     if (data.hostname !== undefined && data.hostname !== '') html += `Hostname: ${data.hostname}<br>`;
                     if (data.hall !== undefined && data.hall !== '') html += `Hall: ${data.hall}<br>`;
                     if (data.aisle !== undefined && data.aisle !== '') html += `Aisle: ${data.aisle}<br>`;
-                    html += `Rack: ${data.rack_num}<br>`;
-                    html += `Shelf U: ${data.shelf_u}<br>`;
+                    html += `Rack: ${this.formatTwoDigits(data.rack_num)}<br>`;
+                    html += `Shelf U: ${this.formatTwoDigits(data.shelf_u)}<br>`;
                 } else if (data.hostname !== undefined && data.hostname !== '') {
                     // 8-column format: show hostname info
                     html += `<br><strong>Location:</strong><br>`;
@@ -2489,8 +2495,8 @@ export class CommonModule {
                 html += `Node Type: ${data.shelf_node_type.toUpperCase()}<br>`;
             }
 
-            // The read-only viewer shows the logical position taken from the cabling descriptor.
-            if (window.CABLEGEN_READ_ONLY && data.type === 'shelf' && data.logical_path) {
+            // Location view: where the host sits in the cabling descriptor (hierarchy view has its own section).
+            if (currentMode !== 'hierarchy' && data.type === 'shelf' && data.logical_path) {
                 html += `<br><strong>Logical Position:</strong><br>`;
                 const logicalPath = [...data.logical_path, data.child_name].filter(Boolean);
                 if (logicalPath.length > 0) html += `Path: ${logicalPath.join(' → ')}<br>`;
@@ -2508,8 +2514,8 @@ export class CommonModule {
             if (!isLogicalMode && locationData.hostname) html += `Hostname: ${locationData.hostname}<br>`;
             if (locationData.hall) html += `Hall: ${locationData.hall}<br>`;
             if (locationData.aisle) html += `Aisle: ${locationData.aisle}<br>`;
-            if (locationData.rack_num !== undefined) html += `Rack: ${locationData.rack_num}<br>`;
-            if (locationData.shelf_u !== undefined) html += `Shelf U: ${locationData.shelf_u}<br>`;
+            if (locationData.rack_num !== undefined) html += `Rack: ${this.formatTwoDigits(locationData.rack_num)}<br>`;
+            if (locationData.shelf_u !== undefined) html += `Shelf U: ${this.formatTwoDigits(locationData.shelf_u)}<br>`;
             if (data.tray !== undefined) html += `Tray: ${data.tray}<br>`;
             if (data.port !== undefined) html += `Port: ${data.port}<br>`;
 
@@ -2851,9 +2857,9 @@ export class CommonModule {
             html += `Length: ${edgeData.cable_length || 'Unknown'}<br>`;
         }
 
-        // The read-only viewer shows the cabling descriptor's template.
-        if (window.CABLEGEN_READ_ONLY) {
-            if (edgeData.template_name) html += `Template: ${edgeData.template_name}<br>`;
+        // The cabling descriptor's template that declares the cable (hierarchy view shows it with the placement).
+        if (!isHierarchyMode && edgeData.template_name) {
+            html += `Template: ${edgeData.template_name}<br>`;
         }
 
         content.innerHTML = html;
