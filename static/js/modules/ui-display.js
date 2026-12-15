@@ -1558,10 +1558,7 @@ export class UIDisplayModule {
             if (currentMode === 'hierarchy') {
                 // Hierarchy mode - use hierarchical layout
                 this.hierarchyModule.calculateLayout();
-
-                // DFS recalculation ensures unique, consecutive host_index values in both modes
-                // On import (textproto or CSV): use template order for child traversal
-                this.hierarchyModule.recalculateHostIndicesForTemplates({ useAlphabeticalChildrenSort: false });
+                // Host ids are not renumbered on load: a deployment descriptor is ordered by the cabling descriptor's host_ids.
             } else {
                 // Location mode: ensure shelves with racking info (hall/aisle/rack_num) are inside hall/aisle/rack compound nodes.
                 // Rebuild from shelf data when there are no racks, or when any shelf with location is not under a rack.
@@ -1591,12 +1588,6 @@ export class UIDisplayModule {
                     // Racks exist and all shelves with location are under them - use normal flow
                     // calculateLayout() creates the hall/aisle nodes, resetLayout() does final positioning and cleanup
                     this.locationModule.calculateLayout();
-
-                    // Assign consecutive host indices in import order, independently of layout.
-                    // The read-only viewer keeps the descriptors' host_ids: they key edge ids and external link status.
-                    if (!window.CABLEGEN_READ_ONLY) {
-                        this.commonModule.recalculateHostIndices({ useAlphabeticalChildrenSort: false });
-                    }
 
                     // After calculateLayout creates the nodes, call resetLayout for final positioning and cleanup
                     // Use a timeout to ensure calculateLayout's async operations complete first

@@ -54,7 +54,8 @@ describe('shared visualization initialization', () => {
         expect(state.cy).toBe(cy);
         expect(globalThis.cytoscape).toHaveBeenCalledTimes(1);
         expect(hierarchy.calculateLayout).toHaveBeenCalledTimes(2);
-        expect(hierarchy.recalculateHostIndicesForTemplates).toHaveBeenCalledTimes(2);
+        // Host ids are kept as the descriptor gave them: a deployment descriptor is ordered by them.
+        expect(hierarchy.recalculateHostIndicesForTemplates).not.toHaveBeenCalled();
         expect(cy.$id('a').data('templateColor')).toBe(color);
         cy.nodes().forEach((n, i) => {
             expect(n.position('x')).toBeCloseTo(positions[i].x);
@@ -82,7 +83,7 @@ describe('shared visualization initialization', () => {
         jest.runOnlyPendingTimers();
         expect(location.rebuildLocationViewFromCurrentGraph).not.toHaveBeenCalled();
         expect(location.calculateLayout).toHaveBeenCalledTimes(1);
-        expect(common.recalculateHostIndices).toHaveBeenCalledTimes(1);
+        expect(common.recalculateHostIndices).not.toHaveBeenCalled();
     });
     const hierarchyInput = id => ({ elements: [{ data: { id, type: 'graph', label: id } }] });
     test('a rapid reimport replaces pending initialization work', () => {
