@@ -50,7 +50,6 @@ function wireSelectionEvents() {
         return;
     }
     c._viewerWired = true;
-    c.autoungrabify(true); // viewing only: nothing can be dragged
     c.on('select', (evt) => emit('cablegen:select', describe(evt.target)));
     c.on('unselect', () => {
         setTimeout(() => {
@@ -93,12 +92,69 @@ async function load({ cabling, deployment }) {
         }, 50);
     });
     wireSelectionEvents();
+    await layoutSettled();
+    enableDragging();
     refreshToolbar();
     const c = cy();
     const summary = { hosts: c ? c.nodes('[type="shelf"]').length : 0, connections: c ? c.edges().length : 0 };
     setStatus(`${summary.hosts} hosts, ${summary.connections} connections`);
     emit('cablegen:loaded', summary);
     return { ok: true, ...summary };
+}
+
+/** Resolve once node positions stop changing (the layout finishes a little after the graph appears). */
+async function layoutSettled(maxMs = 4000) {
+    const c = cy();
+    const signature = () => {
+        let sum = 0;
+        c.nodes().forEach((n) => { sum += n.position('x') * 31 + n.position('y'); });
+        return Math.round(sum * 100);
+    };
+    const started = Date.now();
+    let last = signature();
+    let stableFor = 0;
+    while (stableFor < 3 && Date.now() - started < maxMs) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        const now = signature();
+        stableFor = now === last ? stableFor + 1 : 0;
+        last = now;
+    }
+}
+
+/**
+ * Nodes can be moved around to read the picture (nothing is saved or edited); trays and ports stay put.
+ * The loaded positions are remembered so "Reset layout" can put everything back.
+ */
+function enableDragging() {
+    const c = cy();
+    if (!c) {
+        return;
+    }
+    c.autoungrabify(false);
+    window.commonModule?.applyDragRestrictions?.();
+    const home = {};
+    c.nodes().forEach((n) => {
+        if (!n.isParent()) {
+            home[n.id()] = { ...n.position() };
+        }
+    });
+    c.scratch('_viewerHome', home);
+}
+
+function resetLayout() {
+    const c = cy();
+    const home = c && c.scratch('_viewerHome');
+    if (!home) {
+        return;
+    }
+    c.batch(() => {
+        c.nodes().forEach((n) => {
+            if (home[n.id()]) {
+                n.position(home[n.id()]);
+            }
+        });
+    });
+    c.animate({ fit: { eles: c.elements(':visible'), padding: 40 }, duration: 200 });
 }
 
 function select(id) {
@@ -135,6 +191,7 @@ function focus(id) {
 }
 
 initToolbar({ onGroup: (detail) => emit('cablegen:group', detail) });
+document.getElementById('vtLayout')?.addEventListener('click', resetLayout);
 
 /** Highlight the hosts sharing `level` of hierarchy with host `hostId` (0 = just the host, 1 = its group, 2 = the group above...). */
 function highlightGroup(hostId, level = 1) {

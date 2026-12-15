@@ -56,7 +56,7 @@ class ViewerAppTest(unittest.TestCase):
 
     def test_page_has_fold_and_filter_controls(self):
         html = self.client.get("/view").get_data(as_text=True)
-        for control in ("vtCollapse", "vtExpand", "vtFit", "vtUp", "vtDown", "vtGroupLabel", "vtFilterBtn", "vtTabLocation", "vtTabHierarchy", "vtReset"):
+        for control in ("vtCollapse", "vtExpand", "vtFit", "vtLayout", "vtUp", "vtDown", "vtGroupLabel", "vtFilterBtn", "vtTabLocation", "vtTabHierarchy", "vtReset"):
             self.assertIn(f'id="{control}"', html)
 
     def test_embed_flag_hides_the_standalone_bar(self):
