@@ -39,7 +39,7 @@ function pathStartsWith(path, prefix) {
 }
 
 export function edgeMatchesFilter(info, filter) {
-    if (!filter.levels.has(info.level)) {
+    if (info.level && !filter.levels.has(info.level)) { // the hierarchy view has no racking levels
         return false;
     }
     if (filter.host !== '' && info.srcHost !== filter.host && info.dstHost !== filter.host) {

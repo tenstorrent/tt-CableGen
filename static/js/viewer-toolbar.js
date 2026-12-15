@@ -13,10 +13,37 @@ let wiredCy = null;
 let anchorId = null;   // the selected host the group is relative to
 let groupLevel = 0;    // 0 = just the host; 1 = its own group; 2 = the group above; ...
 let onGroupChange = () => {};
+let initialised = false;
 
 const $ = (id) => document.getElementById(id);
 const cy = () => window.cy || null;
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const mode = () => (window.commonModule && window.commonModule.state && window.commonModule.state.mode) || 'location';
+
+/**
+ * The groups a host sits in, outermost first, without the root and without the host itself.
+ * Location mode keeps them on the host (from the cabling descriptor); hierarchy mode reads them off the
+ * graph's compound nodes.
+ */
+function logicalPathOf(shelf) {
+    if (!shelf || !shelf.length) {
+        return [];
+    }
+    if (mode() !== 'hierarchy') {
+        return shelf.data('logical_path') || [];
+    }
+    const names = [];
+    for (let node = shelf.parent(); node && node.length; node = node.parent()) {
+        names.unshift(node.data('child_name') || node.data('label') || node.id());
+    }
+    return names.slice(1); // the first is the root graph
+}
+
+// A host's name: its hostname, or (before hostnames are known) where it sits in the hierarchy.
+const hostName = (shelf) => shelf.data('hostname')
+    || [...logicalPathOf(shelf), shelf.data('child_name')].filter(Boolean).join(' / ')
+    || shelf.data('label') || shelf.id();
 
 function shelfOf(port) {
     return port && port.length ? window.commonModule.getParentShelfNode(port) : null;
@@ -27,13 +54,15 @@ function describeEdge(edge) {
     const src = shelfOf(sourceNode);
     const dst = shelfOf(targetNode);
     const original = edge.data('isRerouted') && edge.data('originalEdgeId') ? cy().getElementById(edge.data('originalEdgeId')) : edge;
+    const source = original.length ? original : edge;
     return {
-        level: window.locationModule.getConnectionHierarchyLevel(src, dst),
+        // racking levels only mean something in the location view
+        level: mode() === 'hierarchy' ? null : window.locationModule.getConnectionHierarchyLevel(src, dst),
         srcHost: src ? src.id() : null,
         dstHost: dst ? dst.id() : null,
-        template: (original.length ? original : edge).data('template_name') || null,
-        srcPath: src ? src.data('logical_path') || [] : [],
-        dstPath: dst ? dst.data('logical_path') || [] : [],
+        template: source.data('template_name') || source.data('containerTemplate') || null,
+        srcPath: logicalPathOf(src),
+        dstPath: logicalPathOf(dst),
     };
 }
 
@@ -85,7 +114,7 @@ function scheduleApply() {
 }
 
 const anchorShelf = () => (anchorId && cy() ? cy().getElementById(anchorId) : null);
-const pathOf = (shelf) => (shelf && shelf.length ? shelf.data('logical_path') || [] : []);
+const pathOf = logicalPathOf;
 
 /** Highlight the hosts (and the connections between them) that share the anchor's group at the current level. */
 export function applyGroup() {
@@ -116,7 +145,7 @@ export function applyGroup() {
     const path = pathOf(anchor);
     const label = $('vtGroupLabel');
     if (label) {
-        const host = anchor && anchor.length ? `${anchor.data('host_index')}: ${anchor.data('hostname') || anchor.id()}` : '';
+        const host = anchor && anchor.length ? hostName(anchor) : '';
         label.textContent = anchor && anchor.length ? levelLabel(path, groupLevel, host) : 'Select a host';
         label.title = group ? `${members.length} hosts in ${group.length ? group.join(' / ') : ROOT_LABEL}` : '';
     }
@@ -204,16 +233,18 @@ function renderPanel() {
         templateCounts.set(name, t);
     });
     const orderedTemplates = [...templateCounts.entries()].sort((a, b) => (a[1].depth - b[1].depth) || a[0].localeCompare(b[0]));
-    const groups = logicalGroups(shelves.map((s) => s.data('logical_path') || []));
+    const groups = logicalGroups(shelves.map((s) => logicalPathOf(s)));
+    const hostSelect = (id) => `
+        <div class="vt-group">Touching host</div>
+        <select id="${id}">
+            <option value="">All hosts</option>
+            ${shelves.map((s) => `<option value="${escapeHtml(s.id())}" ${filter.host === s.id() ? 'selected' : ''}>${escapeHtml(hostName(s))}</option>`).join('')}
+        </select>`;
 
     $('vtLocationPane').innerHTML = `
         <div class="vt-group">Connection level</div>
         ${LOCATION_LEVELS.map((l) => `<label class="vt-row"><input type="checkbox" data-level="${l.key}" ${filter.levels.has(l.key) ? 'checked' : ''}> ${l.label}</label>`).join('')}
-        <div class="vt-group">Touching host</div>
-        <select id="vtHostSelect">
-            <option value="">All hosts</option>
-            ${shelves.map((s) => `<option value="${escapeHtml(s.id())}" ${filter.host === s.id() ? 'selected' : ''}>${escapeHtml(s.data('host_index'))}: ${escapeHtml(s.data('hostname') || s.data('child_name') || s.id())}</option>`).join('')}
-        </select>`;
+        ${hostSelect('vtHostSelect')}`;
 
     $('vtHierarchyPane').innerHTML = `
         <div class="vt-group">Template</div>
@@ -237,6 +268,9 @@ function renderPanel() {
 }
 
 function showTab(name) {
+    // The racking levels belong to the location view; the hierarchy view only has the hierarchy tab.
+    name = mode() === 'hierarchy' ? 'hierarchy' : name;
+    $('vtTabLocation').style.display = mode() === 'hierarchy' ? 'none' : '';
     $('vtLocationPane').style.display = name === 'location' ? 'block' : 'none';
     $('vtHierarchyPane').style.display = name === 'hierarchy' ? 'block' : 'none';
     $('vtTabLocation').classList.toggle('selected', name === 'location');
@@ -244,14 +278,28 @@ function showTab(name) {
 }
 
 /** Call after a (re)load: rebuild the option lists and keep filtering across collapse/expand. */
-export function refreshToolbar() {
+export function refreshToolbar({ keepFilter = false } = {}) {
     const c = cy();
     if (!c) {
         return;
     }
-    filter = emptyFilter();
+    if (!keepFilter) {
+        filter = emptyFilter();
+    }
     renderPanel();
+    showTab('location');
     applyFilter();
+    // Only worth showing once there are hosts to look at.
+    $('viewerToolbar').style.display = c.nodes('[type="shelf"]').length ? 'flex' : 'none';
+    // Shelves appearing later (a file loaded, a host added) refresh the lists but keep what is filtered.
+    if (c._vtRefreshWired !== true) {
+        c._vtRefreshWired = true;
+        let pending = null;
+        c.on('add remove', 'node[type="shelf"]', () => {
+            clearTimeout(pending);
+            pending = setTimeout(() => refreshToolbar({ keepFilter: true }), 300);
+        });
+    }
     if (wiredCy !== c) {
         wiredCy = c;
         // Collapsing/expanding creates and removes rerouted edges; filter them too.
@@ -274,13 +322,24 @@ export function refreshToolbar() {
             .update();
     }
     clearGroup();
-    $('viewerToolbar').style.display = 'flex';
+}
+
+/** The visualization switched between location and hierarchy: start the filter afresh for the new view. */
+export function toolbarModeChanged() {
+    if (cy()) {
+        clearGroup();
+        refreshToolbar();
+    }
 }
 
 export function initToolbar({ onGroup } = {}) {
     if (onGroup) {
         onGroupChange = onGroup;
     }
+    if (initialised || !$('viewerToolbar')) {
+        return; // the page and the viewer app both ask; wire the buttons once
+    }
+    initialised = true;
     $('vtUp').addEventListener('click', () => stepGroup(1));
     $('vtDown').addEventListener('click', () => stepGroup(-1));
     $('vtCollapse').addEventListener('click', () => { window.collapseOneLevel?.(); scheduleApply(); });

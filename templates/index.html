@@ -15,6 +15,7 @@
     <script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>
     <script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>
     {% include '_styles.html' %}
+    {% include '_toolbar_styles.html' %}
 </head>
 
 <body>
@@ -382,76 +383,6 @@
                 </div>
                 <div class="collapsible-content collapsed" id="connectionRangeFilter">
                     <div class="range-filter-section">
-                        <div class="location-mode-only" style="margin-bottom: 15px;">
-                            <div style="font-weight: bold; margin-bottom: 8px; color: #333333;">Connection Types:</div>
-                            <div style="display: flex; flex-direction: column; gap: 8px;">
-                                <label style="display: flex; align-items: center; cursor: pointer; color: #333333;">
-                                    <input type="checkbox" id="showSameHostIdConnections" checked
-                                        style="margin-right: 8px; transform: scale(1.1);">
-                                    <span style="font-size: 14px;">Same host connections</span>
-                                </label>
-                                <label style="display: flex; align-items: center; cursor: pointer; color: #333333;">
-                                    <input type="checkbox" id="showSameRackConnections" checked
-                                        style="margin-right: 8px; transform: scale(1.1);">
-                                    <span style="font-size: 14px;">Same rack connections (different host)</span>
-                                </label>
-                                <label style="display: flex; align-items: center; cursor: pointer; color: #333333;">
-                                    <input type="checkbox" id="showSameAisleConnections" checked
-                                        style="margin-right: 8px; transform: scale(1.1);">
-                                    <span style="font-size: 14px;">Same aisle connections (different rack)</span>
-                                </label>
-                                <label style="display: flex; align-items: center; cursor: pointer; color: #333333;">
-                                    <input type="checkbox" id="showSameHallConnections" checked
-                                        style="margin-right: 8px; transform: scale(1.1);">
-                                    <span style="font-size: 14px;">Same hall connections (different aisle)</span>
-                                </label>
-                                <label style="display: flex; align-items: center; cursor: pointer; color: #333333;">
-                                    <input type="checkbox" id="showDifferentHallConnections" checked
-                                        style="margin-right: 8px; transform: scale(1.1);">
-                                    <span style="font-size: 14px;">Different hall connections</span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div style="margin-bottom: 15px;">
-                            <label for="nodeFilterSelect"
-                                style="display: block; margin-bottom: 5px; font-weight: bold; color: #333333;">Filter by
-                                Node:</label>
-                            <select id="nodeFilterSelect"
-                                style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; background-color: white; color: #333333;">
-                                <option value="">Show all nodes</option>
-                            </select>
-                            <div style="font-size: 11px; color: #666; margin-top: 3px;">
-                                Select a specific node to show only its connections
-                            </div>
-                        </div>
-
-                        <div id="destinationFilterContainer" style="margin-bottom: 15px; display: none;">
-                            <label for="destinationFilterSelect"
-                                style="display: block; margin-bottom: 5px; font-weight: bold; color: #333333;">Filter by
-                                Destination:</label>
-                            <select id="destinationFilterSelect"
-                                style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; background-color: white; color: #333333;">
-                                <option value="">Show all destinations</option>
-                            </select>
-                            <div style="font-size: 11px; color: #666; margin-top: 3px;">
-                                Select a destination node to filter connections from the selected source node
-                            </div>
-                        </div>
-
-                        <div class="hierarchy-mode-only" style="margin-bottom: 15px;">
-                            <label for="templateFilterSelect"
-                                style="display: block; margin-bottom: 5px; font-weight: bold; color: #333333;">Filter by
-                                Template:</label>
-                            <select id="templateFilterSelect"
-                                style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; background-color: white; color: #333333;">
-                                <option value="">Show all templates</option>
-                            </select>
-                            <div style="font-size: 11px; color: #666; margin-top: 3px;">
-                                Select a template to show only its connections
-                            </div>
-                        </div>
-
                         <div style="margin-bottom: 15px;">
                             <label for="curveMagnitudeSlider"
                                 style="display: block; margin-bottom: 5px; font-weight: bold; color: #333333;">Curve
@@ -469,17 +400,6 @@
                             </div>
                         </div>
 
-                        <div id="rangeStatus"
-                            style="font-size: 12px; color: #666; text-align: center; margin-top: 10px;">
-                            Showing all connections
-                        </div>
-
-                        <div style="margin-top: 15px; text-align: center;">
-                            <button id="resetFiltersBtn"
-                                style="padding: 8px 16px; background: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: bold;">
-                                🔄 Reset Filters
-                            </button>
-                        </div>
                     </div>
                 </div>
 
@@ -827,12 +747,15 @@
             <!-- End of Control Sections -->
         </div>
 
-        <div id="cy">
-            <div class="loading-overlay" id="cyLoading">
-                <div>🚀 Ready to visualize your network cabling!</div>
-                <div style="font-size: 14px; color: #999; margin-top: 10px;">Drag and drop a file anywhere, or select a
-                    tab and upload a file or create an
-                    empty canvas to get started</div>
+        <div id="viewport">
+            {% include '_toolbar.html' %}
+            <div id="cy">
+                <div class="loading-overlay" id="cyLoading">
+                    <div>🚀 Ready to visualize your network cabling!</div>
+                    <div style="font-size: 14px; color: #999; margin-top: 10px;">Drag and drop a file anywhere, or select a
+                        tab and upload a file or create an
+                        empty canvas to get started</div>
+                </div>
             </div>
         </div>
 

@@ -1535,6 +1535,8 @@ export class UIDisplayModule {
             if (window.cy !== this.state.cy) {
                 window.cy = this.state.cy;
             }
+            // A new graph: the viewport toolbar (filter, group steps) starts afresh for it.
+            window.CableGenToolbar?.refresh();
 
             // Set template-based colors for all imported graph nodes (batched for performance)
             this.state.cy.startBatch();

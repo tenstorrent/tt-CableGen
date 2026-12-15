@@ -1662,6 +1662,12 @@ export class CommonModule {
             return;
         }
 
+        // Pages with the viewport toolbar filter connections there; the sidebar no longer has its own filters.
+        if (window.CableGenToolbar && document.getElementById('viewerToolbar')) {
+            window.CableGenToolbar.applyFilter();
+            return;
+        }
+
         // Get selected node
         const nodeFilterSelect = document.getElementById('nodeFilterSelect');
         const selectedNodeId = nodeFilterSelect ? nodeFilterSelect.value : '';

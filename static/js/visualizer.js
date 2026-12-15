@@ -43,6 +43,7 @@ import { edgeIdFor } from './utils/edge-id.js';
 import { NotificationManager } from './ui/notification-manager.js';
 import { ModalManager } from './ui/modal-manager.js';
 import { StatusManager } from './ui/status-manager.js';
+import { initToolbar, refreshToolbar, applyFilter as applyToolbarFilter, toolbarModeChanged } from './viewer-toolbar.js';
 
 // ===== Wrapper Functions (Backward Compatibility) =====
 // These thin wrappers delegate to modules and are exposed to window for HTML access
@@ -118,6 +119,7 @@ function setVisualizationMode(mode) {
         document.body.classList.add('mode-hierarchy');
     }
     updateModeIndicator();
+    toolbarModeChanged();
     if (state.cy && typeof populateNodeFilterDropdown === 'function') populateNodeFilterDropdown();
     if (state.cy && mode === 'hierarchy' && typeof populateTemplateFilterDropdown === 'function') populateTemplateFilterDropdown();
 }
@@ -2097,3 +2099,8 @@ Object.keys(functionsToExpose).forEach(key => {
 
 // Named exports for tests (merge debugging)
 export { validateOneConnectionPerPort, mergeCablingGuideData, sortElementsParentsBeforeChildren, validateMergedCablingGuide };
+
+// The viewport toolbar (fold/unfold, group steps, connection filter) is the connection filter: the editor's own
+// filter code hands over to it.
+window.CableGenToolbar = { applyFilter: applyToolbarFilter, refresh: refreshToolbar };
+initToolbar();

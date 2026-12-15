@@ -1,0 +1,25 @@
+<style>
+        #viewport { position: relative; flex: 1; display: flex; min-width: 0; }
+        #viewerToolbar { display: none; position: absolute; top: 8px; left: 8px; z-index: 1400; gap: 6px; align-items: flex-start; }
+        #viewerToolbar button { padding: 6px 10px; cursor: pointer; background: #fff; border: 1px solid #adb5bd; border-radius: 4px; font-size: 13px; }
+        #viewerToolbar button:hover, #viewerToolbar button.active { background: #e7f1ff; border-color: #0d6efd; }
+        #viewerToolbar button:disabled { opacity: .5; cursor: default; background: #fff; border-color: #adb5bd; }
+        #vtGroupBar { display: flex; gap: 4px; align-items: center; background: #fff; border: 1px solid #adb5bd; border-radius: 4px; padding: 0 8px 0 0; font-size: 13px; color: #212529; }
+        #vtGroupBar button { border: none; border-right: 1px solid #dee2e6; border-radius: 4px 0 0 4px; }
+        #vtGroupBar button + button { border-radius: 0; }
+        #vtGroupLabel { margin-left: 4px; font-weight: bold; white-space: nowrap; }
+        #vtFilterWrap { position: relative; }
+        #vtFilterBadge { display: none; width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; margin-left: 6px; }
+        #vtFilterPanel { display: none; position: absolute; top: 34px; left: 0; width: 280px; max-height: 70vh; overflow: auto;
+                         background: #fff; border: 1px solid #adb5bd; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.2);
+                         padding: 8px; font-size: 13px; color: #212529; }
+        #vtFilterPanel .vt-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+        #vtFilterPanel .vt-tabs button { flex: 1; }
+        #vtFilterPanel .vt-tabs button.selected { background: #0d6efd; color: #fff; border-color: #0d6efd; }
+        #vtFilterPanel .vt-group { font-weight: bold; margin: 8px 0 4px; }
+        #vtFilterPanel .vt-row { display: block; margin: 2px 0; }
+        #vtFilterPanel .vt-count { color: #6c757d; float: right; }
+        #vtFilterPanel .vt-empty { color: #6c757d; }
+        #vtFilterPanel select { width: 100%; padding: 4px; }
+        #vtFilterFooter { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #dee2e6; color: #495057; }
+    </style>

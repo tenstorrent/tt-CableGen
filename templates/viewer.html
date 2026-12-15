@@ -11,6 +11,7 @@
     <script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>
     <script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>
     {% include '_styles.html' %}
+    {% include '_toolbar_styles.html' %}
     <style>
         html, body { height: 100%; }
         body { display: flex; flex-direction: column; }
@@ -22,28 +23,6 @@
         #viewerStatus.error { color: #b00020; font-weight: bold; }
         body.embed #viewerBar { display: none; }
         body.embed #viewerStatus { display: none; }
-        #viewerToolbar { display: none; position: absolute; top: 8px; left: 8px; z-index: 1400; gap: 6px; align-items: flex-start; }
-        #viewerToolbar button { padding: 6px 10px; cursor: pointer; background: #fff; border: 1px solid #adb5bd; border-radius: 4px; font-size: 13px; }
-        #viewerToolbar button:hover, #viewerToolbar button.active { background: #e7f1ff; border-color: #0d6efd; }
-        #viewerToolbar button:disabled { opacity: .5; cursor: default; background: #fff; border-color: #adb5bd; }
-        #vtGroupBar { display: flex; gap: 4px; align-items: center; background: #fff; border: 1px solid #adb5bd; border-radius: 4px; padding: 0 8px 0 0; font-size: 13px; color: #212529; }
-        #vtGroupBar button { border: none; border-right: 1px solid #dee2e6; border-radius: 4px 0 0 4px; }
-        #vtGroupBar button + button { border-radius: 0; }
-        #vtGroupLabel { margin-left: 4px; font-weight: bold; white-space: nowrap; }
-        #vtFilterWrap { position: relative; }
-        #vtFilterBadge { display: none; width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; margin-left: 6px; }
-        #vtFilterPanel { display: none; position: absolute; top: 34px; left: 0; width: 280px; max-height: 70vh; overflow: auto;
-                         background: #fff; border: 1px solid #adb5bd; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.2);
-                         padding: 8px; font-size: 13px; color: #212529; }
-        #vtFilterPanel .vt-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-        #vtFilterPanel .vt-tabs button { flex: 1; }
-        #vtFilterPanel .vt-tabs button.selected { background: #0d6efd; color: #fff; border-color: #0d6efd; }
-        #vtFilterPanel .vt-group { font-weight: bold; margin: 8px 0 4px; }
-        #vtFilterPanel .vt-row { display: block; margin: 2px 0; }
-        #vtFilterPanel .vt-count { color: #6c757d; float: right; }
-        #vtFilterPanel .vt-empty { color: #6c757d; }
-        #vtFilterPanel select { width: 100%; padding: 4px; }
-        #vtFilterFooter { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid #dee2e6; color: #495057; }
         #viewerEmbedStatus { display: none; position: absolute; top: 8px; left: 8px; z-index: 1500;
                              background: #fff; border: 1px solid #b00020; color: #b00020; padding: 6px 10px;
                              border-radius: 4px; font-size: 13px; }
@@ -61,36 +40,16 @@
     </div>
 
     <div class="container">
-        <!-- Not inside #cy: Cytoscape calls preventDefault() on mousedown there, which stops a <select> opening. -->
-        <div id="viewerToolbar">
-            <button id="vtCollapse" type="button" title="Collapse the deepest expanded level">&#8863; Collapse</button>
-            <button id="vtExpand" type="button" title="Expand the shallowest collapsed level">&#8862; Expand</button>
-            <button id="vtFit" type="button" title="Fit the view to what is visible">Fit</button>
-            <button id="vtLayout" type="button" title="Put every moved node back where it was loaded">Reset layout</button>
-            <span id="vtGroupBar">
-                <button id="vtUp" type="button" disabled title="Step up the hierarchy: highlight the next larger group containing the selected host">&#9650; Group</button>
-                <button id="vtDown" type="button" disabled title="Step back down the hierarchy">&#9660;</button>
-                <span id="vtGroupLabel">Select a host</span>
-            </span>
-            <div id="vtFilterWrap">
-                <button id="vtFilterBtn" type="button">Filter connections &#9662;<span id="vtFilterBadge"></span></button>
-                <div id="vtFilterPanel">
-                    <div class="vt-tabs">
-                        <button id="vtTabLocation" type="button">Location</button>
-                        <button id="vtTabHierarchy" type="button">Hierarchy</button>
-                    </div>
-                    <div id="vtLocationPane"></div>
-                    <div id="vtHierarchyPane"></div>
-                    <div id="vtFilterFooter"><span id="vtFilterSummary"></span><button id="vtReset" type="button">Reset</button></div>
+        <div id="viewport">
+            {% with toolbar_reset_layout=true %}{% include '_toolbar.html' %}{% endwith %}
+            <div id="cy">
+                <div class="loading-overlay" id="cyLoading">
+                    <div>Waiting for a cabling descriptor and a deployment descriptor.</div>
                 </div>
+                <div id="viewerEmbedStatus"></div>
             </div>
         </div>
-        <div id="cy">
-            <div class="loading-overlay" id="cyLoading">
-                <div>Waiting for a cabling descriptor and a deployment descriptor.</div>
-            </div>
-            <div id="viewerEmbedStatus"></div>
-        </div>
+
         <div class="node-info" id="nodeInfo">
             <div id="nodeInfoContent"></div>
         </div>

@@ -5,6 +5,12 @@ const edge = (over = {}) => ({
 });
 
 describe('viewer connection filter', () => {
+    test('a connection with no racking level (hierarchy view) is not hidden by the level checkboxes', () => {
+        const f = emptyFilter();
+        f.levels.clear();
+        expect(edgeMatchesFilter(edge({ level: null }), f)).toBe(true);
+        expect(edgeMatchesFilter(edge({ level: 'same_rack' }), f)).toBe(false);
+    });
     test('the empty filter shows everything and is inactive', () => {
         const f = emptyFilter();
         expect(isFilterActive(f)).toBe(false);
