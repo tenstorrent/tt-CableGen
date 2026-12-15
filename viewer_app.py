@@ -7,6 +7,7 @@ Input is a cabling descriptor + deployment descriptor, supplied by value to ``PO
 """
 import argparse
 import os
+import re
 
 from flask import Flask, jsonify, make_response, render_template, request
 
@@ -16,11 +17,26 @@ from import_cabling import NetworkCablingCytoscapeVisualizer
 from module_manifest import build_module_manifest
 
 MAX_BODY_BYTES = 8 * 1024 * 1024
+_PREFIX = re.compile(r"^/[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$")
+
+
+class ForwardedPrefix:
+    """Serve under a path prefix (e.g. SCM's /cablegen/): the proxy strips it and sends X-Forwarded-Prefix."""
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        prefix = environ.get("HTTP_X_FORWARDED_PREFIX", "").rstrip("/")
+        if prefix and _PREFIX.match(prefix):
+            environ["SCRIPT_NAME"] = prefix
+        return self.wsgi_app(environ, start_response)
 
 
 def create_app():
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
+    app.wsgi_app = ForwardedPrefix(app.wsgi_app)
 
     @app.after_request
     def headers(response):
@@ -44,12 +60,15 @@ def create_app():
     @app.route("/view")
     def view():
         version, imports = build_module_manifest(app)
+        base = request.script_root  # "" or the proxy's prefix
+        imports = {base + k: base + v for k, v in imports.items()}
         page = make_response(
             render_template(
                 "viewer.html",
                 node_configs=node_configs(),
                 cache_version=version,
                 module_imports=imports,
+                base=base,
                 embed=request.args.get("embed") == "1",
             )
         )

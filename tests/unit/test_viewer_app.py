@@ -63,6 +63,23 @@ class ViewerAppTest(unittest.TestCase):
         self.assertIn('class="embed"', self.client.get("/view?embed=1").get_data(as_text=True))
         self.assertNotIn('class="embed"', self.client.get("/view").get_data(as_text=True))
 
+    def test_works_under_a_proxy_prefix(self):
+        html = self.client.get("/view?embed=1", headers={"X-Forwarded-Prefix": "/cablegen"}).get_data(as_text=True)
+        self.assertIn('window.CABLEGEN_BASE = "/cablegen"', html)
+        self.assertIn('src="/cablegen/static/js/viewer.js', html)
+        self.assertIn('"/cablegen/static/js/config/constants.js": "/cablegen/static/js/config/constants.js?v=', html)
+        self.assertIn('href="/cablegen/static/img/favicon.ico"', html)
+
+    def test_no_prefix_means_root_urls(self):
+        html = self.client.get("/view").get_data(as_text=True)
+        self.assertIn('window.CABLEGEN_BASE = ""', html)
+        self.assertIn('src="/static/js/viewer.js', html)
+
+    def test_a_hostile_prefix_header_is_ignored(self):
+        for bad in ('//evil.example', '/a"b', '/<script>', 'http://x'):
+            html = self.client.get("/view", headers={"X-Forwarded-Prefix": bad}).get_data(as_text=True)
+            self.assertIn('window.CABLEGEN_BASE = ""', html, bad)
+
     def test_editor_routes_do_not_exist(self):
         for path in ("/upload_csv", "/apply_deployment_descriptor", "/export_cabling_descriptor", "/generate_cabling_guide"):
             self.assertEqual(self.client.post(path).status_code, 404, path)

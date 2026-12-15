@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <title>CableGen Viewer</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <link rel="icon" type="image/x-icon" href="{{ base }}/static/img/favicon.ico">
     <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
     <script src="https://unpkg.com/layout-base@2.0.1/layout-base.js"></script>
     <script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>
@@ -97,6 +97,7 @@
 
     <script>
         window.CABLEGEN_READ_ONLY = true;
+        window.CABLEGEN_BASE = {{ base|tojson }};
         window.SERVER_NODE_CONFIGS = {{ node_configs | tojson }};
     </script>
     <script type="importmap">{{ {"imports": module_imports} | tojson }}</script>

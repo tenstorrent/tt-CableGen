@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mock host page (embeds the CableGen viewer)</title>
+<style>
+  body { font-family: sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
+  #bar { padding: 8px; border-bottom: 1px solid #ccc; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  #main { flex: 1; display: flex; min-height: 0; }
+  iframe { flex: 1; border: 0; }
+  #log { width: 340px; overflow: auto; font: 11px monospace; padding: 6px; border-left: 1px solid #ccc; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <strong>Mock summary page</strong>
+  <label>Supercluster <select id="set"></select></label>
+  <label>Viewer
+    <select id="mode">
+      <option value="same">same-origin (/cablegen/)</option>
+      <option value="cross">cross-origin (http://localhost:5002)</option>
+    </select>
+  </label>
+  <button id="load" type="button">Load viewer</button>
+  <span id="state"></span>
+</div>
+<div id="main">
+  <iframe id="viewer" title="CableGen viewer"></iframe>
+  <div id="log"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const VIEWER_ORIGIN = { same: location.origin, cross: 'http://localhost:5002' };
+const VIEWER_URL = { same: '/cablegen/view?embed=1', cross: 'http://localhost:5002/view?embed=1' };
+window.harness = { events: [], rejected: [] };
+
+function log(text) { $('log').textContent += text + '\n'; $('log').scrollTop = 1e9; }
+
+async function files(name) {
+  const get = async (kind) => {
+    const r = await fetch('/api/topology/oci/file?path=' + encodeURIComponent(`${name}/${kind}_descriptor.textproto`));
+    if (!r.ok) throw new Error(`${kind}: HTTP ${r.status}`);
+    return r.text();
+  };
+  return { cabling: await get('cabling'), deployment: await get('deployment') };
+}
+
+async function sendDescriptors() {
+  const origin = VIEWER_ORIGIN[$('mode').value];
+  $('state').textContent = 'fetching descriptors from the host API...';
+  const { cabling, deployment } = await files($('set').value);
+  $('viewer').contentWindow.postMessage({ type: 'cablegen:load', cabling, deployment }, origin);
+  log(`-> cablegen:load (${cabling.length}+${deployment.length} bytes) to ${origin}`);
+}
+
+window.addEventListener('message', (event) => {
+  const expected = VIEWER_ORIGIN[$('mode').value];
+  if (event.source !== $('viewer').contentWindow || event.origin !== expected) {
+    window.harness.rejected.push({ origin: event.origin, type: event.data && event.data.type });
+    return; // not from our viewer
+  }
+  const msg = event.data || {};
+  window.harness.events.push(msg);
+  if (msg.type !== 'cablegen:select' && msg.type !== 'cablegen:deselect') log(`<- ${msg.type} ${JSON.stringify(msg).slice(0, 140)}`);
+  if (msg.type === 'cablegen:ready') sendDescriptors().catch((e) => { $('state').textContent = String(e); log('!! ' + e); });
+  if (msg.type === 'cablegen:loaded') $('state').textContent = `viewer loaded: ${msg.hosts} hosts, ${msg.connections} connections`;
+  if (msg.type === 'cablegen:error') $('state').textContent = 'viewer error: ' + msg.error;
+});
+
+window.harness.post = (msg) => $('viewer').contentWindow.postMessage(msg, VIEWER_ORIGIN[$('mode').value]);
+window.harness.load = () => { $('viewer').src = VIEWER_URL[$('mode').value]; };
+$('load').addEventListener('click', window.harness.load);
+
+(async () => {
+  const index = await (await fetch('/api/topology/oci')).json();
+  $('set').innerHTML = index.sets.map((s) => `<option>${s.name}</option>`).join('');
+  const params = new URLSearchParams(location.search);
+  if (params.get('mode')) $('mode').value = params.get('mode');
+  if (params.get('set')) $('set').value = params.get('set');
+  if (params.get('auto')) window.harness.load();
+})();
+</script>
+</body>
+</html>

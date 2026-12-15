@@ -19,7 +19,7 @@ function emit(type, detail = {}) {
     window.dispatchEvent(new CustomEvent(type, { detail }));
     if (EMBEDDED) {
         // Targeting '*' is acceptable only for these non-sensitive notifications; inbound messages are checked below.
-        window.parent.postMessage({ type, ...detail }, '*');
+        window.parent.postMessage({ ...detail, type }, '*'); // type last: a detail field must never override it
     }
 }
 
@@ -41,7 +41,7 @@ function cy() {
 function describe(ele) {
     const d = ele.data();
     const kind = ele.isEdge() ? 'connection' : (d.type || 'node');
-    return { id: d.id, kind, type: d.type || null, hostIndex: d.host_index ?? null, hostname: d.hostname || null, source: d.source, target: d.target };
+    return { id: d.id, kind, nodeType: d.type || null, hostIndex: d.host_index ?? null, hostname: d.hostname || null, source: d.source, target: d.target };
 }
 
 function wireSelectionEvents() {
@@ -65,7 +65,7 @@ async function load({ cabling, deployment }) {
     setStatus('Rendering...');
     let result;
     try {
-        const response = await fetch('/api/render', {
+        const response = await fetch(`${window.CABLEGEN_BASE || ''}/api/render`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ cabling_descriptor: cabling, deployment_descriptor: deployment }),
