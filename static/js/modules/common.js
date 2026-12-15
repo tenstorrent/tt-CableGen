@@ -2319,9 +2319,16 @@ export class CommonModule {
         }
 
         // Port labels are always "P<port # on tray>", not identifiers
-        const displayLabel = (data.type === 'port' && data.port != null) ? `P${data.port}` : (data.label || data.id);
+        let displayLabel = (data.type === 'port' && data.port != null) ? `P${data.port}` : (data.label || data.id);
+        // A shelf popup is titled by its hostname; the host index in the label ("Shelf 02 (0: hostname)") is internal.
+        if (data.type === 'shelf') {
+            displayLabel = data.hostname
+                || (data.host_index != null ? String(displayLabel).replace(`(${data.host_index}: `, '(').replace(` (${data.host_index})`, '') : displayLabel);
+        }
         let html = `<strong>${displayLabel}</strong><br>`;
-        html += `Type: ${data.type || 'Unknown'}<br>`;
+        if (data.type !== 'shelf') {
+            html += `Type: ${data.type || 'Unknown'}<br>`;
+        }
 
         // Determine current visualization mode
         const currentMode = this.state.mode;
@@ -2476,11 +2483,6 @@ export class CommonModule {
                 html += `Node Type: ${data.shelf_node_type.toUpperCase()}<br>`;
             }
 
-            // Show host_index if available
-            if (data.host_index !== undefined) {
-                html += `Host Index: host_${data.host_index}<br>`;
-            }
-
             // The read-only viewer shows the logical position taken from the cabling descriptor.
             if (window.CABLEGEN_READ_ONLY && data.type === 'shelf' && data.logical_path) {
                 html += `<br><strong>Logical Position:</strong><br>`;
@@ -2521,6 +2523,12 @@ export class CommonModule {
                 }
             }
         }
+
+        // Indent what sits under each section heading
+        html = html.replace(
+            /(<br><strong>(?:Location|Physical Location|Logical Position|Graph Hierarchy Info):<\/strong>)<br>([\s\S]*?)(?=<br><strong>|$)/g,
+            (match, heading, body) => `${heading}<div style="margin-left: 14px;">${body}</div>`
+        );
 
         content.innerHTML = html;
 
@@ -2770,34 +2778,14 @@ export class CommonModule {
                 }
             }
 
-            // Format host_index: hostname for source
+            // The host index is an internal number: show only the hostname
             if (sourceShelfForHost && sourceShelfForHost.length) {
-                const sourceHostIndex = sourceShelfForHost.data('host_index') ?? sourceShelfForHost.data('host_id');
-                const sourceHostname = sourceShelfForHost.data('hostname') || '';
-                if (sourceHostIndex !== undefined && sourceHostIndex !== null) {
-                    if (sourceHostname) {
-                        sourceHostInfo = `${sourceHostIndex}: ${sourceHostname}`;
-                    } else {
-                        sourceHostInfo = `${sourceHostIndex}`;
-                    }
-                } else if (sourceHostname) {
-                    sourceHostInfo = sourceHostname;
-                }
+                sourceHostInfo = sourceShelfForHost.data('hostname') || '';
             }
 
-            // Format host_index: hostname for target
+            // The host index is an internal number: show only the hostname
             if (targetShelfForHost && targetShelfForHost.length) {
-                const targetHostIndex = targetShelfForHost.data('host_index') ?? targetShelfForHost.data('host_id');
-                const targetHostname = targetShelfForHost.data('hostname') || '';
-                if (targetHostIndex !== undefined && targetHostIndex !== null) {
-                    if (targetHostname) {
-                        targetHostInfo = `${targetHostIndex}: ${targetHostname}`;
-                    } else {
-                        targetHostInfo = `${targetHostIndex}`;
-                    }
-                } else if (targetHostname) {
-                    targetHostInfo = targetHostname;
-                }
+                targetHostInfo = targetShelfForHost.data('hostname') || '';
             }
         }
 
@@ -2855,17 +2843,11 @@ export class CommonModule {
             html += `<strong>Cable Info:</strong><br>`;
             html += `Type: ${edgeData.cable_type || 'Unknown'}<br>`;
             html += `Length: ${edgeData.cable_length || 'Unknown'}<br>`;
-
-            // Show connection number if available
-            if (edgeData.connection_number !== undefined) {
-                html += `Connection #: ${edgeData.connection_number}<br>`;
-            }
         }
 
-        // The read-only viewer identifies a link by its stable id and shows the cabling descriptor's template.
+        // The read-only viewer shows the cabling descriptor's template.
         if (window.CABLEGEN_READ_ONLY) {
             if (edgeData.template_name) html += `Template: ${edgeData.template_name}<br>`;
-            html += `Link ID: ${edgeData.id}<br>`;
         }
 
         content.innerHTML = html;
