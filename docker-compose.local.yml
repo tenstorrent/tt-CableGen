@@ -20,6 +20,10 @@ services:
       - ./server.py:/app/server.py
       - ./import_cabling.py:/app/import_cabling.py
       - ./export_descriptors.py:/app/export_descriptors.py
+      - ./descriptor_apply.py:/app/descriptor_apply.py
+      - ./descriptor_view.py:/app/descriptor_view.py
+      - ./module_manifest.py:/app/module_manifest.py
+      - ./viewer_app.py:/app/viewer_app.py
       - ./templates:/app/templates
       - ./static:/app/static
       - ./tests:/app/tests

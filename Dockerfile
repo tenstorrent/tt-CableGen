@@ -64,6 +64,11 @@ COPY templates/ ${APP_HOME}/templates/
 COPY server.py ${APP_HOME}/server.py
 COPY import_cabling.py ${APP_HOME}/import_cabling.py
 COPY export_descriptors.py ${APP_HOME}/export_descriptors.py
+# The editor imports descriptor_apply; the read-only viewer app (viewer_app.py) needs the rest.
+COPY descriptor_apply.py ${APP_HOME}/descriptor_apply.py
+COPY descriptor_view.py ${APP_HOME}/descriptor_view.py
+COPY module_manifest.py ${APP_HOME}/module_manifest.py
+COPY viewer_app.py ${APP_HOME}/viewer_app.py
 COPY static/ ${APP_HOME}/static/
 
 EXPOSE 5000
