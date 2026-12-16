@@ -87,6 +87,20 @@ describe('shared visualization initialization', () => {
         expect(common.recalculateHostIndices).toHaveBeenCalledTimes(1);
     });
     const hierarchyInput = id => ({ elements: [{ data: { id, type: 'graph', label: id } }] });
+    test('the sidebar "add another cabling guide" widget is hidden only for sessions that started from a cabling descriptor', () => {
+        const hidden = () => document.body.classList.contains('initial-hierarchy');
+        ui.initVisualization(hierarchyInput('root'));
+        expect(state.data.initialMode).toBe('hierarchy');
+        expect(hidden()).toBe(true);
+        // a CSV guide starts a location session in the same page: the widget is back
+        ui.initVisualization({ elements: [
+            { data: { id: 'r', type: 'rack', label: 'Rack' } },
+            { data: { id: 's', parent: 'r', type: 'shelf', label: 'Shelf', rack_num: 1 } }
+        ] });
+        expect(state.data.initialMode).toBe('location');
+        expect(hidden()).toBe(false);
+        document.body.classList.remove('initial-hierarchy');
+    });
     test('a rapid reimport replaces pending initialization work', () => {
         ui.initVisualization(hierarchyInput('old'));
         ui.initVisualization(hierarchyInput('new'));

@@ -1355,8 +1355,6 @@ export class UIDisplayModule {
      * @param {Object} data - Visualization data
      */
     initVisualization(data) {
-        // Any import starts a new session; the descriptor-pair loader sets this again once it has initialised
-        document.body.classList.remove('descriptor-init');
         // Safety check for DOM elements
         const cyLoading = document.getElementById('cyLoading');
         const cyContainer = document.getElementById('cy');
@@ -1490,6 +1488,9 @@ export class UIDisplayModule {
             this.state.data.deploymentDescriptorApplied = false;
             console.log(`Empty canvas - preserving current mode: ${currentMode} (initialMode set to ${currentMode})`);
         }
+
+        // A session that started from a cabling descriptor has no cabling guide to add another to
+        document.body.classList.toggle('initial-hierarchy', this.state.data.initialMode === 'hierarchy');
 
         // Ensure container has proper dimensions
         if (cyContainer.offsetWidth === 0 || cyContainer.offsetHeight === 0) {

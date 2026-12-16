@@ -87,22 +87,6 @@ describe('FileManagementModule', () => {
             expect(order).toEqual(['mode', 'switch', 'handlers']);
         });
 
-        test('marks the session as descriptor-initialised so there is no cabling guide to add another to', async () => {
-            state.data = {};
-            state.editing = {};
-            notificationManager = { error: jest.fn(), hide: jest.fn(), info: jest.fn(), success: jest.fn() };
-            apiClient = { loadExternalDescriptors: jest.fn().mockResolvedValue({ success: true, data: { elements: [] }, message: 'ok' }) };
-            uiDisplayModule = { commonModule: { addCytoscapeEventHandlers: jest.fn() } };
-            module = new FileManagementModule(state, apiClient, uiDisplayModule, notificationManager);
-            module.removeGlobalDragAndDrop = jest.fn();
-            window.cy = { nodes: () => ({ length: 1 }) };
-            window.initVisualization = jest.fn();
-
-            await module.loadExternalDescriptors('https://x/c.textproto', 'https://x/d.textproto');
-
-            expect(document.body.classList.contains('descriptor-init')).toBe(true);
-            document.body.classList.remove('descriptor-init');
-        });
     });
 
     describe('determineModeFromFile', () => {

@@ -592,8 +592,8 @@ export class FileManagementModule {
                 cyContainer.style.border = '';
                 cyContainer.style.backgroundColor = '';
                 if (this.state.mode !== 'location' || !this.state.data.currentData?.elements?.length) return;
-                if (document.body.classList.contains('descriptor-init')) {
-                    e.preventDefault();  // not a cabling-guide session: ignore the drop, but do not let the browser open the file
+                if (this.state.data.initialMode === 'hierarchy') {
+                    e.preventDefault();  // started from a cabling descriptor: ignore the drop, but do not let the browser open the file
                     return;
                 }
                 const files = e.dataTransfer?.files;
@@ -744,8 +744,6 @@ export class FileManagementModule {
             window.initVisualization?.(result.data);
             window.updateConnectionLegend?.(result.data);
             window.updateAddNodeButtonState?.();
-            // A cabling + deployment session has no cabling guide to add another to: hide that widget and its drop zone
-            document.body.classList.add('descriptor-init');
 
             // initVisualization finishes asynchronously: wait for the graph, then show it by location.
             const started = Date.now();

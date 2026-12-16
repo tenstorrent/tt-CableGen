@@ -1457,6 +1457,10 @@ async function addAnotherCablingGuideLocation(file) {
         window.showExportStatus?.('Add another guide is only available in Physical Deployment mode.', 'error');
         return;
     }
+    if (state.data.initialMode === 'hierarchy') {
+        window.showExportStatus?.('Add another guide is not available when the session started from a cabling descriptor.', 'error');
+        return;
+    }
     if (!state.data.currentData?.elements?.length) {
         window.showExportStatus?.('Load a cabling guide first, then add another.', 'error');
         return;
