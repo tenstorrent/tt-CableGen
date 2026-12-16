@@ -54,6 +54,15 @@ class ExternalDescriptorsTests(unittest.TestCase):
         self.assertTrue(all(s.get("hall") == "H1" and s.get("hostname") for s in shelves))
         self.assertIn("c.textproto", body["message"])
 
+    def test_host_count_mismatch_is_an_error(self):
+        for hosts in (3, 5):
+            resp = self.get(self.files(hosts), cabling="http://x/c.textproto", deployment="http://x/d.textproto")
+            body = resp.get_json()
+            self.assertEqual(resp.status_code, 500, body)
+            self.assertFalse(body["success"])
+            self.assertIn("do not match", body["error"])
+            self.assertIn("has 4 hosts but the deployment descriptor lists %d" % hosts, body["error"])
+
     def test_both_arguments_are_required(self):
         for args in ({"cabling": "http://x/c.textproto"}, {"deployment": "http://x/d.textproto"}, {}):
             self.assertEqual(self.get(self.files(), **args).status_code, 400)
@@ -62,13 +71,6 @@ class ExternalDescriptorsTests(unittest.TestCase):
         resp = self.get({}, cabling="http://x/c.textproto", deployment="http://x/d.textproto")
         self.assertEqual(resp.status_code, 500)
         self.assertIn("Cabling descriptor", resp.get_json()["error"])
-
-    def test_a_host_count_mismatch_is_a_warning_like_in_the_editor(self):
-        resp = self.get(self.files(hosts=3), cabling="http://x/c.textproto", deployment="http://x/d.textproto")
-        body = resp.get_json()
-        self.assertTrue(body["success"])
-        self.assertEqual(body["missing_host_ids"], [3])
-        self.assertIn("Warnings", body["message"])
 
     def test_a_deployment_for_different_hardware_is_an_error(self):
         files = self.files()

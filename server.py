@@ -699,7 +699,7 @@ def load_external_descriptors():
                 pass
 
         try:
-            report = apply_deployment(visualization_data, fetched["deployment"][0].decode("utf-8"))
+            report = apply_deployment(visualization_data, fetched["deployment"][0].decode("utf-8"), strict=True)
         except (DeploymentApplyError, UnicodeDecodeError) as e:
             return jsonify({"success": False, "error": f"Error applying deployment descriptor: {e}"}), 500
 
