@@ -1355,6 +1355,8 @@ export class UIDisplayModule {
      * @param {Object} data - Visualization data
      */
     initVisualization(data) {
+        // Any import starts a new session; the descriptor-pair loader sets this again once it has initialised
+        document.body.classList.remove('descriptor-init');
         // Safety check for DOM elements
         const cyLoading = document.getElementById('cyLoading');
         const cyContainer = document.getElementById('cy');

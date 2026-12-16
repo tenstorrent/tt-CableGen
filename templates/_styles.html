@@ -26,6 +26,11 @@
             display: block;
         }
 
+        /* A session started from a cabling + deployment descriptor pair has no cabling guide to add to */
+        body.descriptor-init #addAnotherCablingGuideSection {
+            display: none;
+        }
+
         /* When in hierarchy mode, show hierarchy-only elements */
         body.mode-hierarchy .hierarchy-mode-only {
             display: block;
