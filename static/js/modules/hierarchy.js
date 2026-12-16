@@ -5,6 +5,7 @@
 import { LAYOUT_CONSTANTS } from '../config/constants.js';
 import { getNodeConfig } from '../config/node-types.js';
 import { edgeIdFor, linkEdgeId } from '../utils/edge-id.js';
+import { shelfHierarchyLabel } from '../utils/node-labels.js';
 
 export class HierarchyModule {
     constructor(state, commonModule) {
@@ -770,8 +771,8 @@ export class HierarchyModule {
                     this.state.data.globalHostCounter++;
 
                     // child.name from template (original from textproto, e.g. dim1_node0)
-                    // Format label as "child_name (host_Y)"
-                    const displayLabel = `${child.name} (host_${hostIndex})`;
+                    // Title is the host id: "host_id: Y"
+                    const displayLabel = shelfHierarchyLabel(hostIndex);
 
                     // Build logical_path from parent graph hierarchy
                     let logicalPath = [];
@@ -799,7 +800,7 @@ export class HierarchyModule {
                         data: {
                             id: childId,
                             parent: graphId,
-                            label: displayLabel,  // Display as "node_0 (host_17)"
+                            label: displayLabel,  // Display as "host_id: 17"
                             type: 'shelf',
                             host_index: hostIndex,  // Globally unique host index
                             hostname: child.name,  // Set to child.name (not displayed in logical view)

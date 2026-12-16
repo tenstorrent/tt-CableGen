@@ -2614,7 +2614,7 @@ class NetworkCablingCytoscapeVisualizer:
         # Use host_id directly as the ID - it's globally unique and matches deployment descriptor indexing
         # This creates IDs like "0", "1", "2" instead of "shelf_0", "shelf_1", "shelf_2"
         shelf_id = str(host_id)
-        shelf_label = f"{child_name} (host_{host_id})"
+        shelf_label = f"host_id: {host_id}"  # keep identical to shelfHierarchyLabel() in utils/node-labels.js
         
         # IMPORTANT: Cabling descriptor is LOGICAL ONLY - it should NOT set hostname
         # Hostname is a physical/deployment property that comes from deployment descriptor

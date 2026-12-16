@@ -16,6 +16,7 @@ import {
 import { LAYOUT_CONSTANTS, CONNECTION_COLORS } from '../config/constants.js';
 import { ExpandCollapseModule } from './expand-collapse.js';
 import { uniqueLinkEdgeId, linkEdgeId } from '../utils/edge-id.js';
+import { shelfLocationLabel, shelfHierarchyLabel, twoDigits } from '../utils/node-labels.js';
 
 export class CommonModule {
     constructor(state, nodeFactory) {
@@ -1562,25 +1563,10 @@ export class CommonModule {
      * @returns {string} Display label
      */
     getNodeDisplayLabel(nodeData, locationModule = null) {
-        // In location mode, prioritize shelf U format: "Shelf {shelf_u} ({host_index}: hostname)"
+        // In location mode a shelf is titled by its hostname
         if (this.state && this.state.mode === 'location') {
-            const shelfU = nodeData.shelf_u;
-            const hostIndex = nodeData.host_index ?? nodeData.host_id;
-            const hostname = nodeData.hostname;
-
-            if (shelfU !== undefined && shelfU !== null && shelfU !== '') {
-                if (hostIndex !== undefined && hostIndex !== null) {
-                    if (hostname) {
-                        return `Shelf ${shelfU} (${hostIndex}: ${hostname})`;
-                    } else {
-                        return `Shelf ${shelfU} (${hostIndex})`;
-                    }
-                } else if (hostname) {
-                    return `Shelf ${shelfU} (${hostname})`;
-                } else {
-                    return `Shelf ${shelfU}`;
-                }
-            }
+            const label = shelfLocationLabel(nodeData);
+            if (label) return label;
         }
 
         // Priority 1: Hostname (for non-location mode or when shelf U not available)
@@ -1602,7 +1588,7 @@ export class CommonModule {
 
         // Priority 3: Type-specific labels
         if (nodeData.type === 'shelf' && nodeData.shelf_u !== undefined) {
-            return `Shelf ${nodeData.shelf_u}`;
+            return `Shelf ${twoDigits(nodeData.shelf_u)}`;
         }
 
         // Priority 4: Existing label
@@ -1614,30 +1600,6 @@ export class CommonModule {
         return nodeData.id;
     }
 
-
-    /**
-     * Check if a label already contains host_index to avoid double printing
-     * @param {string} label - The label to check
-     * @returns {boolean} True if label already contains host_index pattern
-     */
-    labelHasHostIndex(label) {
-        if (!label) return false;
-        const hostIndexPattern = /\(host_\d+\)/;
-        return hostIndexPattern.test(label);
-    }
-
-    /**
-     * Format host_index string, avoiding duplication if already in label
-     * @param {string} label - The base label
-     * @param {number|undefined|null} hostIndex - The host_index value
-     * @returns {string} Formatted label with host_index if not already present
-     */
-    formatLabelWithHostIndex(label, hostIndex) {
-        if (!label) return '';
-        const alreadyHasHostIndex = this.labelHasHostIndex(label);
-        const hostIndexStr = (!alreadyHasHostIndex && hostIndex !== undefined && hostIndex !== null) ? ` (host_${hostIndex})` : '';
-        return label + hostIndexStr;
-    }
 
     /**
      * Apply connection type filter (location mode only)
@@ -1926,15 +1888,13 @@ export class CommonModule {
                         }
                     });
 
-                    // Format as "superpod1 > node2 > n300_lb (host_0)"
+                    // Format as "superpod1 > node2 > n300_lb"
                     if (pathLabels.length > 0) {
-                        const hostIndex = nodeData.host_index;
-                        nodeLabel = this.formatLabelWithHostIndex(pathLabels.join(' > '), hostIndex);
+                        nodeLabel = pathLabels.join(' > ');
                     } else {
                         // Fallback if path is empty
                         const nodeLabelStr = nodeData.label || nodeId;
-                        const hostIndex = nodeData.host_index;
-                        nodeLabel = this.formatLabelWithHostIndex(nodeLabelStr, hostIndex);
+                        nodeLabel = nodeLabelStr;
                     }
                 } else {
                     // Fallback if hierarchyModule not available
@@ -2065,7 +2025,7 @@ export class CommonModule {
                 }
             } else if (isHierarchyMode) {
                 // In hierarchy mode, use the same format as "Filter by Node" dropdown
-                // Show path representation: "superpod1 > node2 > n300_lb (host_0)"
+                // Show path representation: "superpod1 > node2 > n300_lb"
                 if (window.hierarchyModule) {
                     const pathArray = window.hierarchyModule.getPath(destShelfNode);
                     const pathLabels = [];
@@ -2081,15 +2041,13 @@ export class CommonModule {
                         }
                     });
 
-                    // Format as "superpod1 > node2 > n300_lb (host_0)"
+                    // Format as "superpod1 > node2 > n300_lb"
                     if (pathLabels.length > 0) {
-                        const hostIndex = destNodeData.host_index;
-                        nodeLabel = this.formatLabelWithHostIndex(pathLabels.join(' > '), hostIndex);
+                        nodeLabel = pathLabels.join(' > ');
                     } else {
                         // Fallback if path is empty
                         const nodeLabelStr = destNodeData.label || destShelfId;
-                        const hostIndex = destNodeData.host_index;
-                        nodeLabel = this.formatLabelWithHostIndex(nodeLabelStr, hostIndex);
+                        nodeLabel = nodeLabelStr;
                     }
                 } else {
                     // Fallback if hierarchyModule not available
@@ -2249,8 +2207,7 @@ export class CommonModule {
      */
     /** Rack and shelf U as two digits ("2" and "02" are the same position), so every popup prints them alike. */
     formatTwoDigits(value) {
-        const text = String(value);
-        return /^\d+$/.test(text) ? text.padStart(2, '0') : text;
+        return twoDigits(value);
     }
 
     buildLocationPath(node) {
@@ -4543,15 +4500,13 @@ export class CommonModule {
                     node.data('host_id', newHostIndex);
 
                     // Update label to reflect new host_index
-                    const displayChildName = childName || node.data('child_name') || 'node';
                     // In location mode, labels are updated by updateAllShelfLabels() after DFS completes
                     // In hierarchy mode, use hierarchy format
                     if (this.state.mode === 'location') {
                         // Location mode: labels will be updated by updateAllShelfLabels() after DFS
                     } else {
                         // Hierarchy mode: use hierarchy format
-                        const newLabel = `${displayChildName} (host_${newHostIndex})`;
-                        node.data('label', newLabel);
+                        node.data('label', shelfHierarchyLabel(newHostIndex));
                     }
 
                     // Update all child tray and port nodes with new host_index and host_id
@@ -4775,9 +4730,7 @@ export class CommonModule {
                 // For now, just update host_index - labels will be refreshed by updateAllShelfLabels()
             } else {
                 // Hierarchy mode: use hierarchy format
-                const displayChildName = rootShelf.data('child_name') || rootShelf.data('label') || 'shelf';
-                const newLabel = `${displayChildName} (host_${newHostIndex})`;
-                rootShelf.data('label', newLabel);
+                rootShelf.data('label', shelfHierarchyLabel(newHostIndex));
             }
 
             // Update all child tray and port nodes with new host_index and host_id
@@ -4816,9 +4769,7 @@ export class CommonModule {
                 // For now, just update host_index - labels will be refreshed by updateAllShelfLabels()
             } else {
                 // Hierarchy mode: use hierarchy format
-                const displayChildName = nestedShelf.data('child_name') || nestedShelf.data('label') || 'shelf';
-                const newLabel = `${displayChildName} (host_${newHostIndex})`;
-                nestedShelf.data('label', newLabel);
+                nestedShelf.data('label', shelfHierarchyLabel(newHostIndex));
             }
 
             // Update all child tray and port nodes with new host_index and host_id

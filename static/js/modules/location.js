@@ -4,6 +4,7 @@
  */
 import { CONNECTION_COLORS, LAYOUT_CONSTANTS } from '../config/constants.js';
 import { getNodeConfig, getShelfLayoutDimensions, getShelfUHeight } from '../config/node-types.js';
+import { shelfLocationLabel } from '../utils/node-labels.js';
 
 export class LocationModule {
     constructor(state, commonModule) {
@@ -211,41 +212,19 @@ export class LocationModule {
     }
 
     /**
-     * Update all shelf labels to use location mode format: "Shelf {shelf_u} ({host_index}: hostname)"
+     * Update all shelf labels to the location title: "Shelf {shelf_u} ({hostname})"
      */
     updateAllShelfLabels() {
         if (!this.state.cy) return;
 
         const shelfNodes = this.state.cy.nodes('[type="shelf"]');
         shelfNodes.forEach(shelf => {
-            const shelfU = shelf.data('shelf_u');
-            const hostIndex = shelf.data('host_index') ?? shelf.data('host_id');
             const hostname = shelf.data('hostname') || shelf.data('child_name');
-
-            let newLabel;
-            if (shelfU !== undefined && shelfU !== null && shelfU !== '') {
-                if (hostIndex !== undefined && hostIndex !== null) {
-                    if (hostname) {
-                        newLabel = `Shelf ${shelfU} (${hostIndex}: ${hostname})`;
-                    } else {
-                        newLabel = `Shelf ${shelfU} (${hostIndex})`;
-                    }
-                } else if (hostname) {
-                    newLabel = `Shelf ${shelfU} (${hostname})`;
-                } else {
-                    newLabel = `Shelf ${shelfU}`;
-                }
-            } else if (hostname && hostIndex !== undefined && hostIndex !== null) {
-                // Fallback: no shelf U, use hostname with host_index
-                newLabel = `${hostname} (${hostIndex})`;
-            } else if (hostname) {
-                newLabel = hostname;
-            } else if (hostIndex !== undefined && hostIndex !== null) {
-                newLabel = `${hostIndex}`;
-            } else {
-                // Keep existing label if no data available
-                newLabel = shelf.data('label') || shelf.id();
-            }
+            // Keep the existing label when there is nothing to build one from
+            const newLabel = shelfLocationLabel({ shelf_u: shelf.data('shelf_u'), hostname })
+                || hostname
+                || shelf.data('label')
+                || shelf.id();
 
             shelf.data('label', newLabel);
         });
@@ -1124,38 +1103,10 @@ export class LocationModule {
                                 shelfData.logical_path = shelfInfo.data.logical_path;
                             }
 
-                            // Set label in location mode: "Shelf {shelf_u} ({host_index}: hostname)"
-                            const shelfU = shelfData.shelf_u;
-                            const hostIndex = shelfInfo.data.host_index;
+                            // Location title: "Shelf {shelf_u} ({hostname})"; the host id is not shown
                             const hostname = shelfInfo.data.hostname || shelfInfo.data.child_name;
-
-                            let displayLabel;
-                            if (shelfU !== undefined && shelfU !== null && shelfU !== '') {
-                                // Format: Shelf {shelf_u} ({host_index}: hostname) or Shelf {shelf_u} ({host_index})
-                                if (hostIndex !== undefined && hostIndex !== null) {
-                                    if (hostname) {
-                                        displayLabel = `Shelf ${shelfU} (${hostIndex}: ${hostname})`;
-                                    } else {
-                                        displayLabel = `Shelf ${shelfU} (${hostIndex})`;
-                                    }
-                                } else if (hostname) {
-                                    displayLabel = `Shelf ${shelfU} (${hostname})`;
-                                } else {
-                                    displayLabel = `Shelf ${shelfU}`;
-                                }
-                            } else {
-                                // Fallback: no shelf U, use hostname/host_index format
-                                if (hostname && hostIndex !== undefined && hostIndex !== null) {
-                                    displayLabel = `${hostname} (${hostIndex})`;
-                                } else if (hostname) {
-                                    displayLabel = hostname;
-                                } else if (hostIndex !== undefined && hostIndex !== null) {
-                                    displayLabel = `${hostIndex}`;
-                                } else {
-                                    displayLabel = shelfInfo.data.label || shelfInfo.data.id || 'shelf';
-                                }
-                            }
-                            shelfData.label = displayLabel;
+                            shelfData.label = shelfLocationLabel({ shelf_u: shelfData.shelf_u, hostname })
+                                || hostname || shelfInfo.data.label || shelfInfo.data.id || 'shelf';
 
                             newElements.push({
                                 data: shelfData,
@@ -1191,38 +1142,10 @@ export class LocationModule {
                     shelfData.host_index = shelfInfo.data.host_index;
                 }
 
-                // Set label in location mode: "Shelf {shelf_u} ({host_index}: hostname)"
-                const shelfU = shelfData.shelf_u;
-                const hostIndex = shelfInfo.data.host_index;
+                // Location title: "Shelf {shelf_u} ({hostname})"; the host id is not shown
                 const hostname = shelfInfo.data.hostname || shelfInfo.data.child_name;
-
-                let displayLabel;
-                if (shelfU !== undefined && shelfU !== null && shelfU !== '') {
-                    // Format: Shelf {shelf_u} ({host_index}: hostname) or Shelf {shelf_u} ({host_index})
-                    if (hostIndex !== undefined && hostIndex !== null) {
-                        if (hostname) {
-                            displayLabel = `Shelf ${shelfU} (${hostIndex}: ${hostname})`;
-                        } else {
-                            displayLabel = `Shelf ${shelfU} (${hostIndex})`;
-                        }
-                    } else if (hostname) {
-                        displayLabel = `Shelf ${shelfU} (${hostname})`;
-                    } else {
-                        displayLabel = `Shelf ${shelfU}`;
-                    }
-                } else {
-                    // Fallback: no shelf U, use hostname/host_index format
-                    if (hostname && hostIndex !== undefined && hostIndex !== null) {
-                        displayLabel = `${hostname} (${hostIndex})`;
-                    } else if (hostname) {
-                        displayLabel = hostname;
-                    } else if (hostIndex !== undefined && hostIndex !== null) {
-                        displayLabel = `${hostIndex}`;
-                    } else {
-                        displayLabel = shelfInfo.data.label || shelfInfo.data.id || 'shelf';
-                    }
-                }
-                shelfData.label = displayLabel;
+                shelfData.label = shelfLocationLabel({ shelf_u: shelfData.shelf_u, hostname })
+                    || hostname || shelfInfo.data.label || shelfInfo.data.id || 'shelf';
 
                 newElements.push({
                     data: shelfData,
@@ -2137,13 +2060,8 @@ export class LocationModule {
                 return;
             }
 
-            // Use location mode format: "Shelf {shelf_u} ({host_index}: hostname)"
-            if (shelfU > 0) {
-                nodeLabel = `Shelf ${shelfU} (${hostIndex}: ${hostname})`;
-            } else {
-                // Fallback if no shelf U: use hostname with host_index
-                nodeLabel = `${hostname} (${hostIndex})`;
-            }
+            // Location title: "Shelf {shelf_u} ({hostname})"; the host id is not shown
+            nodeLabel = shelfU > 0 ? shelfLocationLabel({ shelf_u: shelfU, hostname }) : hostname;
             nodeData = {
                 id: shelfId,
                 label: nodeLabel,
@@ -2161,13 +2079,8 @@ export class LocationModule {
                 nodeData.shelf_u = shelfU;
             }
         } else {
-            // Use location mode format: "Shelf {shelf_u} ({host_index})"
-            if (shelfU > 0) {
-                nodeLabel = `Shelf ${shelfU} (${hostIndex})`;
-            } else {
-                // Fallback if no shelf U: use host_index only
-                nodeLabel = `${hostIndex}`;
-            }
+            // No hostname yet: "Shelf {shelf_u}"; the host id is not shown
+            nodeLabel = shelfU > 0 ? shelfLocationLabel({ shelf_u: shelfU }) : 'Shelf';
             nodeData = {
                 id: shelfId,
                 label: nodeLabel,
@@ -2495,7 +2408,7 @@ export class LocationModule {
             const hostIndex = this.state.data.globalHostCounter++;
             const shelfId = String(hostIndex);
             const hostname = sh.hostname || `host_${hostIndex}`;
-            const nodeLabel = `Shelf ${thisShelfU} (${hostIndex}: ${hostname})`;
+            const nodeLabel = shelfLocationLabel({ shelf_u: thisShelfU, hostname });
 
             const nodeData = {
                 id: shelfId,
