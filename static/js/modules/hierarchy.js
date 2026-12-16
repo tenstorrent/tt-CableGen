@@ -1548,18 +1548,15 @@ export class HierarchyModule {
                     }
                 }
 
-                // Format label for hierarchy mode: "child_name (host_index)"
-                // This is the standard hierarchy mode format for shelf nodes
+                // Hierarchy title: "host_id: N"
                 let hierarchyLabel = shelfInfo.data.label; // Default to existing label
                 const childName = shelfInfo.data.child_name;
                 const hostIndex = shelfInfo.data.host_index;
 
-                if (childName && hostIndex !== undefined && hostIndex !== null) {
-                    hierarchyLabel = `${childName} (host_${hostIndex})`;
+                if (hostIndex !== undefined && hostIndex !== null) {
+                    hierarchyLabel = shelfHierarchyLabel(hostIndex);
                 } else if (childName) {
                     hierarchyLabel = childName;
-                } else if (hostIndex !== undefined && hostIndex !== null) {
-                    hierarchyLabel = `host_${hostIndex}`;
                 }
 
                 newElements.push({
@@ -1631,16 +1628,14 @@ export class HierarchyModule {
                     childName = shelfInfo.data.hostname || `host_${shelfInfo.data.host_index ?? index}`;
                 }
 
-                // Format label for hierarchy mode: "child_name (host_index)"
+                // Hierarchy title: "host_id: N"
                 let hierarchyLabel = shelfInfo.data.label; // Default to existing label
                 const hostIndex = shelfInfo.data.host_index;
 
-                if (childName && hostIndex !== undefined && hostIndex !== null) {
-                    hierarchyLabel = `${childName} (host_${hostIndex})`;
+                if (hostIndex !== undefined && hostIndex !== null) {
+                    hierarchyLabel = shelfHierarchyLabel(hostIndex);
                 } else if (childName) {
                     hierarchyLabel = childName;
-                } else if (hostIndex !== undefined && hostIndex !== null) {
-                    hierarchyLabel = `host_${hostIndex}`;
                 }
 
                 const shelfNode = {

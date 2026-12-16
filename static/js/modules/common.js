@@ -16,7 +16,7 @@ import {
 import { LAYOUT_CONSTANTS, CONNECTION_COLORS } from '../config/constants.js';
 import { ExpandCollapseModule } from './expand-collapse.js';
 import { uniqueLinkEdgeId, linkEdgeId } from '../utils/edge-id.js';
-import { shelfLocationLabel, shelfHierarchyLabel, twoDigits } from '../utils/node-labels.js';
+import { shelfLocationLabel, shelfHierarchyLabel, shelfCanvasLabel, twoDigits } from '../utils/node-labels.js';
 
 export class CommonModule {
     constructor(state, nodeFactory) {
@@ -724,7 +724,8 @@ export class CommonModule {
                     'border-width': 3,
                     'border-color': '#0066cc',
                     'border-opacity': 1.0,
-                    'label': 'data(label)',
+                    'label': (ele) => shelfCanvasLabel(ele.data(), this.state.mode),   // location view: "U08" over the hostname
+                    'text-wrap': 'wrap',
                     'text-valign': 'top',
                     'text-halign': 'center',
                     'text-margin-y': 8,   // Top padding for label

@@ -33,3 +33,19 @@ export function shelfLocationLabel(data) {
 export function shelfHierarchyLabel(hostId) {
     return `host_id: ${hostId}`;
 }
+
+/**
+ * What a shelf draws on the canvas. In the location view it is two lines, the shelf U first and the title
+ * below it ("U08" over "bh-glx-d01u02"); the stored label stays the plain title. Everywhere else, and for a
+ * shelf with no hostname yet (whose title is already "Shelf 08"), it is just the label.
+ * @param {{label?: string, hostname?: string, shelf_u?: *}} data
+ * @param {string} mode - 'location' | 'hierarchy'
+ * @returns {string}
+ */
+export function shelfCanvasLabel(data, mode) {
+    const label = (data && data.label) || '';
+    if (mode !== 'location' || !data || !data.hostname) return label;
+    const shelfU = data.shelf_u;
+    if (shelfU === undefined || shelfU === null || shelfU === '') return label;
+    return `U${twoDigits(shelfU)}\n${label}`;
+}
