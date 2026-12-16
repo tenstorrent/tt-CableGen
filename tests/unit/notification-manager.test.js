@@ -90,6 +90,15 @@ describe('NotificationManager', () => {
         expect(content.innerHTML).toBe('Second');
     });
 
+    test('a message shown while a hide animation is pending is not hidden by it', () => {
+        manager = new NotificationManager();
+        manager.hide();
+        jest.advanceTimersByTime(100);
+        manager.show('Boom', 'error');
+        jest.advanceTimersByTime(1000);
+        expect(banner.style.display).toBe('block');
+    });
+
     test('errors stay until closed; warnings outlast successes', () => {
         manager = new NotificationManager();
         manager.show('Boom', 'error');

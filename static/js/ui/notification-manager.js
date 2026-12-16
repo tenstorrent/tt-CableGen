@@ -25,6 +25,12 @@ export class NotificationManager {
             return;
         }
 
+        // A pending hide() animation must not hide this newer message
+        if (this._hideTimer) {
+            clearTimeout(this._hideTimer);
+            this._hideTimer = null;
+        }
+
         // Clear any existing timer
         if (this.notificationTimer) {
             clearTimeout(this.notificationTimer);
@@ -122,7 +128,8 @@ export class NotificationManager {
 
         // Animate out
         this.banner.style.animation = 'slideUp 0.3s ease-out';
-        setTimeout(() => {
+        this._hideTimer = setTimeout(() => {
+            this._hideTimer = null;
             this.banner.style.display = 'none';
         }, 300);
     }
