@@ -189,3 +189,19 @@ class StrictModeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FormatIdsTests(unittest.TestCase):
+    def test_lists_every_id_collapsing_runs(self):
+        from descriptor_apply import format_ids
+        self.assertEqual(format_ids(list(range(16, 36))), "16-35")
+        self.assertEqual(format_ids([3, 1, 2, 7, 9, 10, 20, 21, 22]), "1-3, 7, 9, 10, 20-22")
+        self.assertEqual(format_ids([5]), "5")
+        self.assertEqual(format_ids([2, "x", 1]), "1, 2, x")
+        self.assertEqual(format_ids([]), "")
+
+    def test_a_long_scattered_list_is_cut_with_an_ellipsis(self):
+        from descriptor_apply import format_ids
+        text = format_ids(list(range(0, 60, 2)))
+        self.assertTrue(text.endswith(", ... (30 total)"), text)
+        self.assertTrue(text.startswith("0, 2, 4"), text)

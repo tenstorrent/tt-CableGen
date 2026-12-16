@@ -43,7 +43,7 @@ class ApplyReport:
         if self.missing_host_ids:
             warnings.append(
                 f"{len(self.missing_host_ids)} host_id(s) from visualization not found in "
-                f"deployment descriptor: {self.missing_host_ids[:5]}"
+                f"deployment descriptor: {format_ids(self.missing_host_ids)}"
             )
         for duplicate in self.duplicates[:3]:
             warnings.append(
@@ -69,6 +69,27 @@ class ApplyReport:
         if warnings:
             message += "<br><strong>⚠️ Warnings:</strong><br>" + "<br>".join(warnings)
         return message
+
+
+def format_ids(ids, max_parts: int = 8) -> str:
+    """Collapse runs of consecutive integers (3, 16-35, 40); past max_parts entries, end with "..." and the total."""
+    ints = sorted({i for i in ids if isinstance(i, int)})
+    others = sorted({str(i) for i in ids if not isinstance(i, int)})
+    parts, start = [], None
+    for i, value in enumerate(ints):
+        if start is None:
+            start = prev = value
+        elif value == prev + 1:
+            prev = value
+        else:
+            parts.append(str(start) if start == prev else f"{start}-{prev}" if prev > start + 1 else f"{start}, {prev}")
+            start = prev = value
+        if i == len(ints) - 1:
+            parts.append(str(start) if start == prev else f"{start}-{prev}" if prev > start + 1 else f"{start}, {prev}")
+    parts += others
+    if len(parts) > max_parts:
+        return ", ".join(parts[:max_parts]) + f", ... ({len(set(ids))} total)"
+    return ", ".join(parts)
 
 
 def _load_protobuf():
@@ -245,7 +266,7 @@ def apply_deployment(
         if report.shelf_host_count != len(hosts) or unmatched:
             detail = f"the cabling descriptor has {report.shelf_host_count} hosts but the deployment descriptor lists {len(hosts)}"
             if unmatched:
-                detail += f"; host_id(s) with no deployment entry: {unmatched[:5]}"
+                detail += f"; {len(unmatched)} host_id(s) with no deployment entry: {format_ids(unmatched)}"
             raise DeploymentApplyError(
                 f"Cabling and deployment descriptors do not match: {detail}."
             )
