@@ -90,6 +90,32 @@ describe('NotificationManager', () => {
         expect(content.innerHTML).toBe('Second');
     });
 
+    test('errors stay until closed; warnings outlast successes', () => {
+        manager = new NotificationManager();
+        manager.show('Boom', 'error');
+        jest.advanceTimersByTime(10 * 60 * 1000);
+        expect(banner.style.display).toBe('block');
+        manager.show('Careful', 'warning');
+        jest.advanceTimersByTime(19000);
+        expect(banner.style.display).toBe('block');
+        jest.advanceTimersByTime(1400);
+        expect(banner.style.display).toBe('none');
+        manager.show('Ok', 'success');
+        jest.advanceTimersByTime(5400);
+        expect(banner.style.display).toBe('none');
+    });
+
+    test('hovering holds a non-error banner open', () => {
+        manager = new NotificationManager();
+        manager.show('Careful', 'warning');
+        banner.dispatchEvent(new Event('mouseenter'));
+        jest.advanceTimersByTime(5 * 60 * 1000);
+        expect(banner.style.display).toBe('block');
+        banner.dispatchEvent(new Event('mouseleave'));
+        jest.advanceTimersByTime(3400);
+        expect(banner.style.display).toBe('none');
+    });
+
     test('when banner or content missing, show logs to console', () => {
         document.body.removeChild(banner);
         document.body.removeChild(content);

@@ -56,11 +56,29 @@ export class NotificationManager {
         this.banner.style.display = 'block';
         this.banner.style.animation = 'slideDown 0.3s ease-out';
 
-        // Auto-dismiss after appropriate time based on type
-        const dismissTime = (type === 'error' || type === 'warning') ? 8000 : 5000;
-        this.notificationTimer = setTimeout(() => {
-            this.hide();
-        }, dismissTime);
+        // Errors stay until the user closes them (the x button); warnings linger
+        // longer than successes. Hovering the banner holds it open.
+        const dismissTime = type === 'error' ? null : type === 'warning' ? 20000 : 5000;
+        this._dismissTime = dismissTime;
+        if (!this._hoverBound) {
+            this._hoverBound = true;
+            this.banner.addEventListener('mouseenter', () => {
+                if (this.notificationTimer) {
+                    clearTimeout(this.notificationTimer);
+                    this.notificationTimer = null;
+                }
+            });
+            this.banner.addEventListener('mouseleave', () => {
+                if (this._dismissTime && !this.notificationTimer) {
+                    this.notificationTimer = setTimeout(() => this.hide(), 3000);
+                }
+            });
+        }
+        if (dismissTime) {
+            this.notificationTimer = setTimeout(() => {
+                this.hide();
+            }, dismissTime);
+        }
     }
 
     /**
