@@ -3,13 +3,19 @@
  * and exposes hooks for an embedding page.
  *
  *   window.CableGenViewer.load({cabling, deployment})   render descriptors (textproto strings)
- *   window.CableGenViewer.select(id) / clearSelection() / focus(id) / highlightGroup(hostId, level)
+ *   window.CableGenViewer.select(ref) / clearSelection() / focus(ref) / highlightGroup(host, level)
+ *   window.CableGenViewer.resolve(ref)                  the canonical element id for a reference, or null
+ *
+ * A reference names a host, tray, port or connection by host id or by hostname (see utils/viewer-resolve.js):
+ * "3" or "bh-glx-d10u08", "3:t2:p13" or "bh-glx-d10u08:t2:p13", "3:t2:p13~bh-glx-d01u02:t1:p4".
+ * Events and status payloads always carry the canonical ids (built from the host id).
  *
  * Events (DOM CustomEvent on window, mirrored to the parent frame via postMessage when embedded):
  *   cablegen:ready, cablegen:loaded, cablegen:error, cablegen:select, cablegen:deselect, cablegen:group
  */
 
 import { initToolbar, refreshToolbar, setGroup } from './viewer-toolbar.js';
+import { resolveHost, resolveElementId } from './utils/viewer-resolve.js';
 
 const EMBEDDED = window.parent !== window;
 const statusEl = document.getElementById('viewerStatus');
@@ -157,9 +163,15 @@ function resetLayout() {
     c.animate({ fit: { eles: c.elements(':visible'), padding: 40 }, duration: 200 });
 }
 
-function select(id) {
+function resolve(ref) {
     const c = cy();
-    const ele = c && c.getElementById(id);
+    return c ? resolveElementId(c, ref) : null;
+}
+
+function select(ref) {
+    const c = cy();
+    const id = resolve(ref);
+    const ele = id && c.getElementById(id);
     if (!ele || ele.empty()) {
         return false;
     }
@@ -180,9 +192,10 @@ function clearSelection() {
     window.clearAllSelections?.();
 }
 
-function focus(id) {
+function focus(ref) {
     const c = cy();
-    const ele = c && c.getElementById(id);
+    const id = resolve(ref);
+    const ele = id && c.getElementById(id);
     if (!ele || ele.empty()) {
         return false;
     }
@@ -193,12 +206,13 @@ function focus(id) {
 initToolbar({ onGroup: (detail) => emit('cablegen:group', detail) });
 document.getElementById('vtLayout')?.addEventListener('click', resetLayout);
 
-/** Highlight the hosts sharing `level` of hierarchy with host `hostId` (0 = just the host, 1 = its group, 2 = the group above...). */
-function highlightGroup(hostId, level = 1) {
-    return setGroup(hostId, level);
+/** Highlight the hosts sharing `level` of hierarchy with a host, by host id or hostname (0 = just the host, 1 = its group, 2 = the group above...). */
+function highlightGroup(host, level = 1) {
+    const shelf = resolveHost(cy(), host);
+    return shelf ? setGroup(shelf.id(), level) : false;
 }
 
-window.CableGenViewer = { load, select, clearSelection, focus, highlightGroup };
+window.CableGenViewer = { load, select, clearSelection, focus, highlightGroup, resolve };
 
 // ----- standalone controls (hidden when embedded) -----
 const readFile = (input) => new Promise((resolve, reject) => {

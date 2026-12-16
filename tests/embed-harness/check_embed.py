@@ -28,6 +28,18 @@ with sync_playwright() as p:
         page.evaluate("()=>window.harness.post({type:'cablegen:select', id:'0'})")
         page.wait_for_timeout(500)
         check(f"[{mode}] select -> cablegen:select back", any(e["id"] == "0" for e in events("cablegen:select")))
+        # a host can be named by hostname as well as by id; events still carry the canonical id
+        hostname = next((e["hostname"] for e in events("cablegen:select") if e["id"] == "0"), None)
+        page.evaluate("()=>window.harness.post({type:'cablegen:clearSelection'})")
+        page.wait_for_timeout(300)
+        before = len(events("cablegen:select"))
+        page.evaluate("(h)=>window.harness.post({type:'cablegen:select', id:h})", hostname)
+        page.wait_for_timeout(500)
+        check(f"[{mode}] select by hostname -> cablegen:select with the canonical id",
+              bool(hostname) and any(e["id"] == "0" for e in events("cablegen:select")[before:]), str(hostname))
+        page.evaluate("(h)=>window.harness.post({type:'cablegen:highlightGroup', id:h, level:1})", hostname)
+        page.wait_for_timeout(500)
+        check(f"[{mode}] highlightGroup by hostname -> cablegen:group", bool(events("cablegen:group")))
         page.evaluate("()=>window.harness.post({type:'cablegen:highlightGroup', id:'0', level:1})")
         page.wait_for_timeout(500)
         check(f"[{mode}] highlightGroup -> cablegen:group", bool(events("cablegen:group")))
