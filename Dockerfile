@@ -7,7 +7,7 @@
 #############################################################
 # Builder
 #############################################################
-FROM ghcr.io/tenstorrent/tt-metal/tt-metalium-ubuntu-22.04-release-amd64:latest AS builder
+FROM ghcr.io/tenstorrent/tt-metal/tt-metalium-ubuntu-22.04-release-amd64:latest@sha256:0b179a306d1714d5b652f0475c060f9dfc91223aeb527d3336177728358c3976 AS builder
 
 ENV TT_METAL_HOME=/tt-metal
 ARG TT_METAL_HASH=3bcff5abb296ac03c6ce14b2e8c69e02fb9f0e7e
@@ -28,7 +28,7 @@ RUN chmod +x build_scaleout.sh && ./build_scaleout.sh --build-dir build
 #############################################################
 # Release (minimal runtime)
 #############################################################
-FROM ubuntu:22.04 AS release
+FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f AS release
 
 ENV TT_METAL_HOME=/tt-metal
 ENV APP_HOME=/app
@@ -72,7 +72,7 @@ ENTRYPOINT ["/bin/bash", "-c", "python3 ${APP_HOME}/server.py -p 5000"]
 #############################################################
 # Dev / test (adds npm for in-container checks)
 #############################################################
-FROM node:22-bookworm-slim AS node-runtime
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS node-runtime
 
 FROM release AS dev
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
